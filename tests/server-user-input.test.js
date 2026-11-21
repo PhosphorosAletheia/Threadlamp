@@ -58,6 +58,27 @@ async function tests() {
   assert.equal(f.messages[cancel].requestId, "phone-request");
   assert.equal(f.messages.filter(r => r.type === "HA_CANCEL_REQUEST").length, 1);
 
+  // Resume must keep the actual question visible while checking an empty inbox.
+  for (const restored of [false, true]) {
+    f = prepare();
+    f.setPending(false);
+    const brief = "Which dataset should I use?";
+    f.assistant().textContent = `Choose a dataset.\n[[LOGIC:BRIEF: ${brief}]]\n[[LOGIC:SUMMARY: Waiting for a dataset.]]\n[[LOGIC:USER_INPUT]]`;
+    let checks = 0;
+    const duringCheck = [];
+    f.onTake(async () => { checks++; duringCheck.push(f.api.publicStatus().detail); });
+    f.onTick(() => {
+      if (!checks) return;
+      if (checks === 1) f.api.acceptServerWake({url:sourceUrl});
+      else f.api.state.running = false;
+    });
+    await f.api.runLogicMode(1, restored ? true : "manual", undefined, undefined, null, false,
+      restored ? {phase:"waiting_user"} : null);
+    assert.equal(checks, 2);
+    for (const banner of [...duringCheck, f.api.publicStatus().detail]) assert.ok(banner.includes(brief), banner);
+    assert.deepEqual(f.sends, []);
+  }
+
   // Empty inboxes preserve the input wait. Duplicate wakes only signal its one runner.
   f = prepare(); f.setPending(false);
   let woke = false;

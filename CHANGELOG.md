@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.12 beta 1
+
+- After Resume, the banner keeps showing the agent’s request for input while Threadlamp checks for a reply from the connected server.
+
 ## 1.21.11 beta 1
 
 - Automatic project handoffs select GPT-6 and verify Pro effort in the updated ChatGPT picker before sending the continuation.

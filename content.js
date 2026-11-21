@@ -3368,7 +3368,7 @@ ${LOGIC_START_PROMPT}
     return false;
   }
 
-  async function waitForReady(runId, timeoutMs = Infinity) {
+  async function waitForReady(runId, timeoutMs = Infinity, showProgress = true) {
     const startedAt = Date.now();
     let readySince = null;
 
@@ -3383,16 +3383,16 @@ ${LOGIC_START_PROMPT}
 
       if (!composer) {
         readySince = null;
-        setDetail("Waiting for the message box…");
+        if (showProgress) setDetail("Waiting for the message box…");
       } else if (isGenerating()) {
         readySince = null;
-        setDetail("Waiting for ChatGPT to finish…");
+        if (showProgress) setDetail("Waiting for ChatGPT to finish…");
       } else if (composerText(composer)) {
         readySince = null;
-        setDetail("Waiting for you to clear the message box…");
+        if (showProgress) setDetail("Waiting for you to clear the message box…");
       } else {
         if (readySince === null) readySince = Date.now();
-        setDetail("ChatGPT is ready…");
+        if (showProgress) setDetail("ChatGPT is ready…");
         if (Date.now() - readySince >= READY_STABLE_MS) return composer;
       }
 
@@ -3515,7 +3515,10 @@ ${LOGIC_START_PROMPT}
       throw new Error("This agent is waiting for your reply. Automatic sending is blocked.");
     }
     await queueStore.flush();
-    const composer = await waitForReady(runId, readyTimeoutMs);
+    // A server inbox check can finish empty. Keep the input request visible
+    // until there is an actual reply to deliver.
+    const checkingInputInbox = requireServerEvent && ownsInputDelivery();
+    const composer = await waitForReady(runId, readyTimeoutMs, !checkingInputInbox);
     if (!composer || !state.running || state.runId !== runId) return false;
     if (!await waitForLogicResume(runId)) return false;
     await assertHeartbeatSendLocation(runId, heartbeatHandoff, "This tab left the scheduled conversation. Automatic sending stopped.");
@@ -4303,7 +4306,9 @@ ${LOGIC_START_PROMPT}
           let pausedDetail;
 
           if (flag === "user_input" && restoredPhase === "waiting_user") {
-            pausedDetail = "Logic Mode resumed. Still waiting for your reply.";
+            pausedDetail = state.userInputBrief
+              ? `Logic Mode resumed. ${state.userInputBrief}`
+              : "Logic Mode resumed. Still waiting for your reply.";
           } else if (flag === "user_input") {
             pausedDetail = state.userInputBrief
               ? `Logic Mode paused. ${state.userInputBrief}`
