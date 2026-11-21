@@ -182,7 +182,7 @@
       $("queue-pending").replaceChildren(...items.map((item, index) => {
         const row = el("li", undefined, "queue-item");
         const copy = el("div");
-        copy.append(el("strong", `${index + 1}${index === 0 ? " · Next" : ""}${item.preparing ? " · Preparing…" : ""}`), el("p", item.text, "preserve-text"));
+        copy.append(el("strong", `${index + 1}${index === 0 ? " · Next" : ""}${item.held ? " · Delivery unconfirmed — review in chat" : item.preparing ? " · Preparing…" : ""}`), el("p", item.text, "preserve-text"));
         const remove = el("button", "Remove", "quiet");
         remove.type = "button";
         remove.setAttribute("aria-label", `Remove queued message ${index + 1}`);

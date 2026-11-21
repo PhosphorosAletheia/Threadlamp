@@ -312,6 +312,8 @@ function contentHarness(timing = {}) {
   context.ThreadlampQueueStore = timing.QueueStore || class {
     constructor() {this.loaded = true; this.ready = Promise.resolve();}
     save() {return Promise.resolve();}
+    reserve() {return Promise.resolve("fixture-reservation");}
+    settle() {return Promise.resolve();}
     flush() {return Promise.resolve();}
     move() {return Promise.resolve();}
     handoff() {return Promise.resolve({items: context.__test?.pendingQueueForTest || []});}
@@ -321,7 +323,7 @@ function contentHarness(timing = {}) {
   // Exercise transitions explicitly, without the startup claim racing the fixtures.
   const source = exposeContentFunctions(fs.readFileSync(path.join(root, "content.js"), "utf8"))
     .replace(/  void queueStore.ready.then\([^\n]+\).then\(\(\) => \{[\s\S]*?\n  \}\).catch\(\(\) => \{\}\);/, "");
-  vm.runInContext(source.replace("const restored = await queueStore.handoff(pending.requestId);", "const restored = {items: additionalPrompts};"), context, { filename: "content.js" });
+  vm.runInContext(source.replace("const restored = await queueStore.handoff(pending.requestId, destinationUrl);", "const restored = {items: additionalPrompts};"), context, { filename: "content.js" });
 
   return {
     api: context.__test,
@@ -741,7 +743,7 @@ async function testRolloverFailureStopsAndPreservesReason() {
       if (request.type === "LOGIC_ROLLOVER_PREPARE") return { ok: true, requestId: "handoff" };
       if (request.type === "LOGIC_ROLLOVER_CLAIM") return failure === "claim"
         ? { ok: false, error: "Claim failed for regression test." }
-        : { ok: true, pending: { requestId: "handoff", sourceUrl: `https://chatgpt.com/g/${project}/c/old`, projectSegment: project, previousTitle: "Evidence Validation Update", message: "Continue", count: 0, limit: 1000 } };
+        : { ok: true, pending: { requestId: "handoff", claimedUrl:window.location.href, sourceUrl: `https://chatgpt.com/g/${project}/c/old`, projectSegment: project, previousTitle: "Evidence Validation Update", message: "Continue", count: 0, limit: 1000 } };
       if (request.type === "LOGIC_ROLLOVER_CHECK") return {ok:false, error:"Receipt cancelled for regression test."};
       return { ok: true };
     });

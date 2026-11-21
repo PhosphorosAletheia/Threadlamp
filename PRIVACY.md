@@ -1,7 +1,7 @@
 # Threadlamp privacy notice
 
 Publisher: [Phosphoros Research](https://phosphoros-research.pages.dev/).
-Applies to Threadlamp 1.19.0 beta 1. Updated November 16, 2026.
+Applies to Threadlamp 1.21.9 beta 1. Updated November 21, 2026.
 
 ## Data handled
 
@@ -44,7 +44,7 @@ these bounds are counts, not automatic time-based deletion periods.
   or errors. Its mobile notification delivery may involve push service providers.
   Approve/Reply actions return through Home Assistant and can be sent to ChatGPT.
 - **Project server, if enabled:** authentication, project/setup identifiers and
-  event acknowledgments are exchanged with your configured loopback server.
+  event acknowledgments are exchanged with your configured loopback server or a private LAN server over a trusted TLS connection.
   A one-time pairing token is intentionally included in its ChatGPT setup prompt;
   it remains in chat history even after the server consumes it. The permanent
   credential is stored locally and is not intentionally included in chat.

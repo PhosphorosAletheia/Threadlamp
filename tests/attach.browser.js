@@ -89,7 +89,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       if (cycle === 0) assert.equal(await reloadExtension(config),manifest.version_name);
       else await evaluate(w.sessionId,"setTimeout(()=>chrome.runtime.reload(),50); true");
       await sleep(500);w=await worker();
-      await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.logicPhase==="update_paused"&&s.instanceId!==snapshot.instanceId;},"automatic reattachment");
+      await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.queueReady && s.logicPhase==="update_paused"&&s.instanceId!==snapshot.instanceId;},"automatic reattachment");
       const state=await send({type:"DB_SNAPSHOT"});assert.equal(state.running,false);assert.equal(state.paused,true);assert.equal(state.queuedPrompts.length,1);assert.equal(state.queuedPrompts[0].text,"Invented queued instruction");
       await waitFor(async()=>{const s=await send({type:"GET_STATUS"});return s.heartbeat?.phase==="paused";},"heartbeat paused after reattachment");
       assert.equal(await evaluate(page,'document.querySelector("textarea").value'),"Unsaved fixture draft");

@@ -20,6 +20,8 @@ LOCAL_ONLY_DIRS = frozenset({
 
 
 def inventory():
+    if not __debug__:
+        raise RuntimeError("Release validation requires Python assertions. Run without optimization.")
     data = json.loads((ROOT / 'release-files.json').read_text())
     for group in ('source', 'extension'):
         names = data[group]

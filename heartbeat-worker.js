@@ -107,18 +107,24 @@
     }
     return true;
   }
-  async function fire(id, manual = false) {
+  async function fire(id, manualTab = null) {
     const records = await read();
     const record = records[id];
     if (!record?.enabled || record.suspendUntilIdle || ["paused", "blocked", "dispatching", "awaiting_idle"].includes(record.phase)) return { ok: false, error: "The heartbeat is paused or waiting for the current cycle to reach IDLE." };
+    const manual = Boolean(manualTab);
     if (!manual && Date.now() < record.nextRunAt) { await alarm(record); return { ok: true }; }
     if (record.pendingDestination) {
       await block(records, record, "The new project chat has not obtained a saved conversation URL. Inspect the rollover before resuming its schedule.");
       return { ok: false, error: record.detail };
     }
     let tab;
-    try { tab = await locate(record); }
-    catch (error) { await block(records, record, error.message); return { ok: false, error: error.message }; }
+    if (manual && record.tabId !== manualTab.id) {
+      return {ok:false, error:"Run the heartbeat in the tab that owns this schedule, or save the schedule in this tab first."};
+    }
+    try {
+      tab = manual ? await chrome.tabs.get(manualTab.id) : await locate(record);
+      if (!Heartbeat.sameChat(tab.url, record.url)) return {ok:false, error:"The selected heartbeat tab changed conversations."};
+    } catch (error) { await block(records, record, error.message); return { ok: false, error: error.message }; }
     record.tabId = tab.id;
     const scheduledFor = manual ? Date.now() : record.nextRunAt;
     const previousPhase = record.phase;
@@ -205,8 +211,8 @@
         await alarm(record);
       } else {
         if (!record) throw new Error("Save a heartbeat schedule first.");
+        if (request.action === "run") return fire(record.id, tab);
         record.tabId = tab.id;
-        if (request.action === "run") return fire(record.id, true);
         if (request.action === "disable") { record.enabled = false; record.suspendUntilIdle = false; record.phase = "disabled"; record.nextRunAt = null; record.detail = "Heartbeat disabled."; }
         else if (request.action === "pause") { record.phase = "paused"; record.nextRunAt = null; record.detail = "Heartbeat schedule paused."; }
         else if (request.action === "resume") {

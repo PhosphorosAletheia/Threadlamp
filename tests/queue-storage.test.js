@@ -58,9 +58,13 @@ test("only a claimed matching-project handoff transfers the source queue once",a
   const h=await harness();await req(h,"Q_SAVE",{version:0,items:[message]});
   const home=sourceUrl.replace(/\/c\/source$/,"/project");
   h.tabs.get(17).url=home;
-  h.session.values.logicModePendingRollovers={handoff:{requestId:"handoff",sourceUrl,sourceTabId:17,claimedBy:17,
+  h.session.values.logicModePendingRollovers={handoff:{requestId:"handoff",sourceUrl,sourceTabId:17,claimedBy:17,claimedUrl:home,
     projectSegment:"g-p-0123456789abcdef0123456789abcdef-job-search",queuedPrompts:[message],expiresAt:h.context.Date.now()+300000}};
   assert.equal((await req(h,"Q_HANDOFF",{requestId:"missing"})).ok,false);
+  h.tabs.get(17).url=sourceUrl.replace(/source$/, "another-chat");
+  assert.equal((await req(h,"Q_HANDOFF",{requestId:"handoff"})).ok,false);
+  assert.equal((await req(h,"Q_LOAD")).items.length,0);
+  h.tabs.get(17).url=home;
   const moved=await req(h,"Q_HANDOFF",{requestId:"handoff"});assert.equal(moved.ok,true);assert.equal(moved.items[0].text,message.text);
   assert.equal((await req(h,"Q_HANDOFF",{requestId:"handoff"})).ok,false);
   h.tabs.get(99).url=sourceUrl;
@@ -91,10 +95,9 @@ test("the real send path waits for a durable dequeue, preserves later appends an
       constructor(){this.loaded=true;this.ready=Promise.resolve();}
       flush(){return Promise.resolve();}
       move(){return Promise.resolve();}
-      async save(value){
-        if(!value.length){dequeueStarted=true;await new Promise(r=>{release=r;});if(fail)throw new Error("Storage unavailable");}
-        stored=structuredClone(value);
-      }
+      async save(value){stored=structuredClone(value);}
+      async reserve(){dequeueStarted=true;await new Promise(r=>{release=r;});if(fail)throw new Error("Storage unavailable");return "fixture";}
+      async settle(){}
     }
     f=fixture(["idle"],{QueueStore:Store});f.hide();
     assert.equal(f.api.queueAdditionalPrompt("First instructions"),true);
@@ -331,4 +334,46 @@ test("a lost queue-write reply never retries or replays the startup prompt",asyn
   assert.equal(moves,1);assert.equal(writes,1);
   h.tabs.get(17).url=saved;assert.equal((await client(h)).restored[0].text,message.text);
   h.tabs.get(17).url=home;assert.equal((await client(h)).restored.length,0);
+});
+
+test("dispatch reservations survive restart and only a proven pre-click exit restores automatic delivery", async () => {
+  const h = await harness(), c = await client(h);
+  await c.store.save([message]);
+  const original = h.tabs.get(17).url;
+  const token = await c.store.reserve({...message, url:original});
+  const restarted = await harness(structuredClone(h.local.values));
+  const recovered = await client(restarted);
+  assert.equal(recovered.restored[0].held, true);
+  assert.equal(recovered.restored[0].text, message.text);
+  assert.equal((await req(restarted, "Q_RESERVE", {version:recovered.store.version,id:message.id})).ok, false);
+  await recovered.store.save([]);
+  assert.equal((await client(restarted)).restored.length, 0, "manual removal resolves an interrupted attempt");
+
+  c.context.window.location.href = h.tabs.get(17).url = original.replace(/source$/, "another-chat");
+  await c.store.settle(original, token, false);
+  assert.equal((await client(h)).restored.length, 0);
+  h.tabs.get(17).url = original;
+  const restored = await client(h);
+  assert.equal(restored.restored[0].held, false);
+  const next = await restored.store.reserve(restored.restored[0]);
+  await restored.store.settle(original, next, true);
+  assert.equal((await client(h)).restored.length, 0);
+});
+
+test("a draft edit during durable reservation leaves the queue available and sends nothing", async () => {
+  const {fixture} = require("./delivery-timeout.test.js");
+  const outcomes = [];
+  class Store {
+    constructor() {this.loaded = true; this.ready = Promise.resolve();}
+    async flush() {}
+    async save() {}
+    async reserve() {f.composer.innerText = f.composer.textContent = "Manually edited"; return "fixture";}
+    async settle(url, token, attempted) {outcomes.push(attempted);}
+  }
+  const f = fixture(["idle"],{QueueStore:Store}); f.hide();
+  f.api.queueAdditionalPrompt("Keep this instruction");
+  await f.run();
+  assert.deepEqual(f.sends, []);
+  assert.deepEqual(outcomes, [false]);
+  assert.equal(f.api.getQueuedPromptForTest().text, "Keep this instruction");
 });

@@ -29,7 +29,7 @@ const test=`(async function(window) {
   const sleep=async()=>{clock+=9000}, state={running:true,runId:1}, queuedPrompts=[];
   let queueMoves=0; const queueStore={move:async()=>{queueMoves++}};
   const recordDiagnostic=()=>{};
-  const requireController=()=>{};
+  const controllerLive=()=>true, requireController=()=>{};
   let runOwnership=null;
   const wrapper=document.createElement('div');wrapper.setAttribute('data-chatgpt-search-message-ids','01234567-89ab-4cde-8f01-23456789abcd');
   const user=document.createElement('div');user.setAttribute('data-user-message-bubble','true');wrapper.append(user);document.body.append(wrapper);

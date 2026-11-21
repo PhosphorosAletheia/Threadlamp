@@ -184,7 +184,9 @@
         result = await ServerLinkWorker.dashboard({ type: action === "server_setup" ? "SL_SETUP" : action === "server_recover" ? "SL_RECOVER" : "SL_CONTROL",
           tabId: target.tabId, target, action: action.slice(7), eventId: payload.eventId, resolution: payload.resolution, host: payload.host, confirmed: payload.confirmed, setupId: payload.setupId, pending: payload.pending }, sender);
       } else throw new Error("Unsupported dashboard action.");
-      const response = result?.ok === false ? result : { ok: true, ...result };
+      const response = typeof result?.ok === "boolean" ? result : {
+        ok:false, uncertain:true, error:"The agent did not acknowledge the command. Inspect its state before retrying."
+      };
       await saveReceipt(response);
       return response;
     } catch (error) {

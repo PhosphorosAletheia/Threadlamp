@@ -44,7 +44,7 @@ function fixture() {
       pending = { ...request, sourceUrl, requestId: "handoff" }; duringPrepare();
       return { ok: true, requestId: "handoff" };
     }
-    if (request.type === "LOGIC_ROLLOVER_CLAIM") return { ok: true, pending };
+    if (request.type === "LOGIC_ROLLOVER_CLAIM") return { ok: true, pending:{...pending,claimedUrl:h.window.location.href} };
     return { ok: true, removed: true };
   });
   Object.assign(h.api.state, { running: true, mode: "logic", logicPhase: "rolling_over", runId: 8,

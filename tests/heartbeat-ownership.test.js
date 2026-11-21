@@ -23,6 +23,11 @@ async function setup(phase = "sleeping") {
 }
 
 async function runTests() {
+  const dup = await harness();
+  await dup.dispatch({type:"HB_SAVE", tabId:17, configuration:definition});
+  dup.tabs.set(99, {id:99,url:sourceUrl});
+  assert.equal((await dup.dispatch({type:"HB_CONTROL",tabId:99,action:"run"})).ok,false);
+  assert.equal(dup.messages.some(m=>m.request.type==="HEARTBEAT_WAKE"),false);
   for (const phase of ["sleeping", "armed", "awaiting_idle", "paused", "disabled", "blocked", "active", "dispatching"]) {
     const { h, sender, request } = await setup(phase);
     const original = structuredClone(h.record());

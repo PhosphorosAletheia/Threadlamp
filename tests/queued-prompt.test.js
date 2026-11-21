@@ -209,7 +209,7 @@ async function decoratedQueueTests() {
     else assert.deepEqual(f.sends, [], change);
     if (["navigate", "manual", "stop"].includes(change)) assert.equal(f.api.getQueuedPromptForTest().text, "One-time instructions");
     else if (change === "lock") assert.equal(f.api.getQueuedPromptForTest().text, "Later entry");
-    else assert.equal(f.api.getQueuedPromptForTest(), null);
+    else assert.equal(f.api.getQueuedPromptForTest().held, true);
   }
 
   // A prompt queued after the current automatic send was prepared belongs to
@@ -246,15 +246,15 @@ async function decoratedQueueTests() {
   await f.run();
   assert.deepEqual(f.sends, [combined("Configured followup", "First"), combined("Configured followup", "Third")]);
 
-  // Failed preparation preserves every entry; an attempted send consumes just
-  // the first, even if clicking Send throws before delivery can be confirmed.
+  // Failed preparation allows retry. An ambiguous click requires review.
   for (const attempted of [false, true]) {
     f = normal();
     f.api.queueAdditionalPrompt("First"); f.api.queueAdditionalPrompt("Second");
     if (attempted) f.send.click = () => { throw new Error("Uncertain delivery"); };
     else f.setWriter((target, text) => { target.innerText = target.textContent = "Manual edit"; return true; });
     await f.run();
-    assert.deepEqual(Array.from(f.api.getQueuedPromptsForTest(), item => item.text), attempted ? ["Second"] : ["First", "Second"]);
+    assert.deepEqual(Array.from(f.api.getQueuedPromptsForTest(), item => item.text), ["First", "Second"]);
+    assert.equal(!!f.api.getQueuedPromptForTest().held, attempted);
   }
   f = normal();
   for (let i = 0; i < 100; i++) assert.equal(f.api.queueAdditionalPrompt(`Message ${i}`), true);
@@ -277,12 +277,12 @@ async function decoratedQueueTests() {
   rollover.setSelector("#prompt-textarea", [visibleElement()]);
   const runs = rollover.api.captureHeartbeatRunsForTest();
   rollover.setRequestHandler(async () => ({ok:true}));
-  await rollover.api.startClaimedLogicRollover({ requestId: "receipt", sourceUrl: `https://chatgpt.com/g/${project}/c/source`, previousTitle: "Old chat", projectSegment: project,
+  await rollover.api.startClaimedLogicRollover({ requestId: "receipt", claimedUrl:rollover.window.location.href, sourceUrl: `https://chatgpt.com/g/${project}/c/source`, previousTitle: "Old chat", projectSegment: project,
     message: "Continue", limit: 5, count: 1, queuedPrompt: "Carried once" });
   assert.equal(runs.length, 1);
   assert.equal(rollover.api.getQueuedPromptForTest().text, "Carried once");
   assert.equal(rollover.api.getQueuedPromptForTest().url, rollover.window.location.href);
-  await rollover.api.startClaimedLogicRollover({ requestId: "receipt", sourceUrl: `https://chatgpt.com/g/${project}/c/source`, previousTitle: "Old chat", projectSegment: project,
+  await rollover.api.startClaimedLogicRollover({ requestId: "receipt", claimedUrl:rollover.window.location.href, sourceUrl: `https://chatgpt.com/g/${project}/c/source`, previousTitle: "Old chat", projectSegment: project,
     message: "Continue", limit: 5, count: 1, queuedPrompts: [{id:"first",text:"First"},{id:"second",text:"Second"}] });
   assert.deepEqual(Array.from(rollover.api.getQueuedPromptsForTest(), item => [item.id,item.text,item.url]),
     [["first","First",rollover.window.location.href],["second","Second",rollover.window.location.href]]);

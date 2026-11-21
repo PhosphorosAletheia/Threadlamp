@@ -264,14 +264,10 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
   }
 
   function findConnectionErrorNotice() {
-    const users = messageElements("user");
-    const assistants = messageElements("assistant");
-    const lastUser = users.at(-1);
-    const lastAssistant = assistants.at(-1);
-
+    let users, assistants;
     const candidates = new Set();
     for (const button of document.querySelectorAll("button, [role='button']")) {
-      if (!buttonIsEnabled(button) || normalizeText(button.getAttribute("aria-label") || button.textContent) !== "retry") continue;
+      if (normalizeText(button.getAttribute("aria-label") || button.textContent) !== "retry" || !buttonIsEnabled(button)) continue;
       // Captured connection errors are small sibling containers with an exact
       // label and Retry button, outside message prose. Never activate Retry.
       let parent = button.parentElement;
@@ -280,6 +276,9 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
         // textContent may concatenate sibling blocks without a separator.
         if (![DELIVERY_TIMEOUT_MESSAGE, STREAM_ERROR_MESSAGE].some(message =>
           [`${message} retry`, `${message}retry`, `retry ${message}`, `retry${message}`].includes(text))) continue;
+        users ??= messageElements("user");
+        assistants ??= messageElements("assistant");
+        const lastUser = users.at(-1), lastAssistant = assistants.at(-1);
         if (!isVisible(parent) || parent.closest("article, [data-message-author-role], [data-message-content], .markdown, .prose")
           || [...users, ...assistants].some(turn => turn.contains(parent) || parent.contains(turn))) break;
         if ((lastUser && !elementComesAfter(parent, lastUser)) || (lastAssistant && !elementComesAfter(parent, lastAssistant))) break;
@@ -305,9 +304,9 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
     return null;
   }
 
-  function pendingUserInputResponse() {
+  function pendingUserInputResponse(assistant) {
     if (state.mode !== "logic") return null;
-    const assistant = latestMessageSnapshot("assistant");
+    assistant ??= latestMessageSnapshot("assistant");
     if (!assistant.element || parseLogicDirective(assistant.text).flag !== "user_input") return null;
     return elementComesAfter(latestMessageSnapshot("user").element, assistant.element) ? null : assistant;
   }
@@ -320,10 +319,10 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
       && (user.text !== waiting.baseline.text || elementComesAfter(user.element, latestMessageSnapshot("assistant").element));
   }
 
-  function connectionErrorResponse() {
+  function connectionErrorResponse(inputResponse) {
     if (state.mode !== "logic" || isGenerating()
       || (state.logicPhase === "waiting_user" && serverInputWait?.runId === state.runId)
-      || pendingUserInputResponse()) return null;
+      || (inputResponse === undefined ? pendingUserInputResponse() : inputResponse)) return null;
     const loadingError = findConversationLoadError();
     if (loadingError) return {connectionError: true, notice: loadingError, element: null, text: "", reason: "conversation_load_failed"};
     const notice = findConnectionErrorNotice();
@@ -1334,8 +1333,8 @@ ${LOGIC_START_PROMPT}
       && !inputWaitHasReply(user, serverInputWait);
     return { ...publicStatus(), projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
       revision: String(dashboardRevision), message: state.message || "Continue", limit: state.limit || 5,
-      hasDraft: draft, generating, queuedPrompt: queuedPrompts[0]?.url === window.location.href ? queuedPrompts[0].text : "", queueNote: queuedPromptNote,
-      queuedPrompts: queuedPrompts.filter(item => item.url === window.location.href).map(({id, text}) => ({id, text, preparing: queuedPromptInFlight?.id === id})),
+      queueReady: queueStore.loaded && !queueStore.error, hasDraft: draft, generating, queuedPrompt: queuedPrompts[0]?.url === window.location.href ? queuedPrompts[0].text : "", queueNote: queuedPromptNote,
+      queuedPrompts: queuedPrompts.filter(item => item.url === window.location.href).map(({id, text, held}) => ({id, text, held:!!held, preparing: queuedPromptInFlight?.id === id})),
       queueLimits: {items: QUEUED_PROMPT_COUNT_LIMIT, total: QUEUED_PROMPT_TOTAL_LIMIT},
       capabilities: {
         start_loop: idle, start_logic: idle, resume_logic: idle,
@@ -2077,6 +2076,7 @@ ${LOGIC_START_PROMPT}
 
     if (
       !pending?.requestId
+      || pending.claimedUrl?.split(/[?#]/)[0] !== destinationUrl.split(/[?#]/)[0]
       || !pending?.sourceUrl
       || !sameRolloverProject(projectSegmentFromLocation(pending.sourceUrl), pending.projectSegment)
       || window.location.pathname === new URL(pending.sourceUrl).pathname
@@ -2136,7 +2136,7 @@ ${LOGIC_START_PROMPT}
     state.runId += 1;
     const handoffRunId = state.runId;
     state.logicPhase = "rolling_over";
-    const restored = await queueStore.handoff(pending.requestId);
+    const restored = await queueStore.handoff(pending.requestId, destinationUrl);
     if (state.runId !== handoffRunId || window.location.href !== destinationUrl) return false;
     state.logicPhase = "starting";
     queuedPrompts = restored.items.map(item => ({...item, url:window.location.href}));
@@ -2169,10 +2169,17 @@ ${LOGIC_START_PROMPT}
         return;
       }
 
-      const result = await chrome.runtime.sendMessage({
-        type: "LOGIC_ROLLOVER_CLAIM",
-        selectedProjectName
-      });
+      const route = window.location.href;
+      const claim = () => chrome.runtime.sendMessage({type:"LOGIC_ROLLOVER_CLAIM", selectedProjectName});
+      let result = await claim();
+      if (result?.code === "ROLLOVER_SENDER_UNTRUSTED") {
+        // Discovery has no receipt yet. Allow stale browser metadata to settle.
+        await sleep(POLL_MS);
+        if (!controllerLive() || state.running || window.location.href !== route || !findComposer()
+          || hasMaximumLengthNotice() || rolloverDestinationHasMessages()) return;
+        result = await claim();
+        if (result?.code === "ROLLOVER_SENDER_UNTRUSTED") return;
+      }
       if (!result?.ok) {
         throw new Error(result?.error || "The saved project-chat continuation could not be loaded.");
       }
@@ -2741,6 +2748,7 @@ ${LOGIC_START_PROMPT}
     if (queuedPrompts.some(item => item.url !== window.location.href)) {
       throw new Error("The chat changed with unsent queued messages. Clear the queue before continuing in another chat.");
     }
+    if (queuedPrompts[0]?.held) throw new Error("A queued instruction has unconfirmed delivery. Inspect the chat and remove or requeue that instruction.");
     return queuedPrompts[0] || null;
   }
 
@@ -2815,7 +2823,7 @@ ${LOGIC_START_PROMPT}
       list.replaceChildren(...queuedPrompts.map((item, index) => {
         const row = document.createElement("li");
         const text = document.createElement("span");
-        text.textContent = `${index + 1}. ${item.text}`;
+        text.textContent = `${index + 1}. ${item.held ? "Delivery unconfirmed — inspect before removing or requeueing. " : ""}${item.text}`;
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = item === queuedPromptInFlight ? "Preparing…" : "Remove";
@@ -3564,7 +3572,8 @@ ${LOGIC_START_PROMPT}
     const serverUrl = window.location.href;
     const serverUser = latestMessageSnapshot("user");
     let serverLease = null;
-    let serverSendAttempted = false;
+    let queueReservation = null;
+    let clickAttempted = false;
     let serverDeliveryConfirmed = false;
     if (addition) {
       queuedPromptInFlight = addition;
@@ -3658,9 +3667,7 @@ ${LOGIC_START_PROMPT}
       if (addition) {
         // Once Send is attempted, delivery can be uncertain. Never automatically
         // replay the user's extra instructions after a timeout or restart.
-        const remaining = queuedPrompts.filter(item => item !== addition);
-        queuedPrompts = remaining;
-        await queueStore.save(remaining);
+        queueReservation = await queueStore.reserve(addition);
         // The save yields: recheck the run, draft and project before clicking.
         if (!state.running || state.runId !== runId) return false;
         checkAddition(text.trim());
@@ -3672,10 +3679,10 @@ ${LOGIC_START_PROMPT}
         queuedPromptNote = "Queued prompt included in the send attempt. Check the chat if delivery fails.";
         updatePromptControls();
       }
-      serverSendAttempted = Boolean(serverLease);
       if (runOwnership?.runId === runId) runOwnership.submitted = { text, before: serverUser, deadline: Date.now() + SEND_ENABLE_TIMEOUT_MS };
       recordDiagnostic("send_attempt", {expectedLength:text.length, draftMatchesExpected:composerDraftMatches(findComposer(), text)});
       requireController();
+      clickAttempted = true;
       sendButton.click();
 
       const accepted = await waitWhileCurrent(
@@ -3689,6 +3696,11 @@ ${LOGIC_START_PROMPT}
         throw new Error("ChatGPT did not accept the message.");
       }
 
+      if (addition) {
+        queuedPrompts = queuedPrompts.filter(item => item !== addition);
+        await queueStore.settle(addition.url, queueReservation, true);
+        queueReservation = null;
+      }
       recordDiagnostic("send_observed");
       if (serverLease) {
         serverDeliveryConfirmed = await waitWhileCurrent(runId, () => {
@@ -3704,11 +3716,18 @@ ${LOGIC_START_PROMPT}
       try {
         if (serverLease) {
           const result = await serverMessage("SL_RESULT", { attemptId: serverLease.attemptId,
-            outcome: serverDeliveryConfirmed ? "delivered" : serverSendAttempted ? "uncertain" : "unsent" });
+            outcome: serverDeliveryConfirmed ? "delivered" : clickAttempted ? "uncertain" : "unsent" });
           if (result?.ok === false) throw new Error(result.error);
         }
       } finally {
-        if (queuedPromptInFlight === addition) queuedPromptInFlight = null;
+        try {
+          if (queueReservation) {
+            if (clickAttempted) addition.held = true;
+            else await queueStore.settle(addition.url, queueReservation, false);
+          }
+        } finally {
+          if (queuedPromptInFlight === addition) queuedPromptInFlight = null;
+        }
         updatePromptControls();
       }
     }
@@ -3744,14 +3763,15 @@ ${LOGIC_START_PROMPT}
 
     while (state.running && state.runId === runId) {
       if (!await waitForLogicResume(runId)) return null;
-      const inputResponse = !isGenerating() && pendingUserInputResponse();
+      const current = latestMessageSnapshot("assistant");
+      const inputResponse = !isGenerating() && pendingUserInputResponse(current);
       if (inputResponse) return inputResponse;
       if (hasMaximumLengthNotice()) {
         stopForMaximumLength();
         return null;
       }
 
-      const timeout = connectionErrorResponse();
+      const timeout = connectionErrorResponse(inputResponse);
       if (timeout) {
         // A previous notice can linger briefly after Send, before generation
         // begins. Do not classify that notice or an older response immediately.
@@ -3760,7 +3780,6 @@ ${LOGIC_START_PROMPT}
         continue;
       }
 
-      const current = latestMessageSnapshot("assistant");
       if (!snapshotChanged(current, previousAssistant)
         || (afterUser && !elementComesAfter(current.element, afterUser.element))) {
         stableSince = null;
@@ -3811,17 +3830,17 @@ ${LOGIC_START_PROMPT}
 
     while (state.running && state.runId === runId) {
       if (!await waitForLogicResume(runId)) return null;
-      const inputResponse = !isGenerating() && pendingUserInputResponse();
+      const current = latestMessageSnapshot("assistant");
+      const inputResponse = !isGenerating() && pendingUserInputResponse(current);
       if (inputResponse) return inputResponse;
       if (hasMaximumLengthNotice()) {
         stopForMaximumLength();
         return null;
       }
 
-      const timeout = connectionErrorResponse();
+      const timeout = connectionErrorResponse(inputResponse);
       if (timeout) return timeout;
 
-      const current = latestMessageSnapshot("assistant");
       if (!current.element) {
         stableSince = null;
         if (!isGenerating() && findComposer() && !composerText(findComposer())) {

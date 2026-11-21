@@ -460,6 +460,9 @@ async function saveConfig(request) {
   const notifyAction = normalizeNotifyAction(request.notifyAction);
   const approvalMessage = normalizeApprovalMessage(request.approvalMessage);
   const suppliedToken = String(request.token || "").trim();
+  if (!suppliedToken && config.token && baseUrl !== previousBaseUrl) {
+    throw new Error("Enter a new Home Assistant token when changing the server address.");
+  }
   const token = suppliedToken || config.token;
 
   if (!token) throw new Error("Enter a Home Assistant access token.");
@@ -469,7 +472,7 @@ async function saveConfig(request) {
     throw new Error("Home Assistant site permission was not granted.");
   }
 
-  config = {
+  const nextConfig = {
     enabled: Boolean(request.enabled),
     baseUrl,
     notifyAction,
@@ -478,7 +481,8 @@ async function saveConfig(request) {
     token
   };
 
-  await chrome.storage.local.set({ [HA_CONFIG_KEY]: config });
+  await chrome.storage.local.set({ [HA_CONFIG_KEY]: nextConfig });
+  config = nextConfig;
   restartConnection();
 
   if (previousBaseUrl && previousBaseUrl !== baseUrl) {
@@ -1310,7 +1314,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         return prepareLogicRollover(request, sender);
 
       case "LOGIC_ROLLOVER_CLAIM":
-        if (!await isTrustedChatSender(sender)) throw new Error("Untrusted rollover request.");
+        if (!await isTrustedChatSender(sender)) return {ok:false, error:"Untrusted rollover request.", code:"ROLLOVER_SENDER_UNTRUSTED"};
         return claimLogicRollover(request, sender);
 
       case "LOGIC_ROLLOVER_CHECK":

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.21.9 beta 1
+
+- Unsent queued instructions survive interrupted sends. A queue item with unknown delivery stays visible for review. New-chat queue transfers use the destination claimed by the handoff.
+- Changing the Home Assistant address requires a new access token. The desktop helper and extension now authenticate each other before enabling dashboard controls. Restart the updated helper and reload the updated extension to reconnect with your existing pairing.
+- Manual heartbeat runs check the selected tab. Dashboard commands report missing acknowledgements. WAIT is preserved in diagnostic reports, and response monitoring does fewer transcript scans.
+
 ## 1.21.8 beta 1
 
 - Reload the paired Chrome extension from the host with `npm run lan -- reload-extension`. The command reports the running version after the extension reconnects.

@@ -26,6 +26,7 @@ const backupImportButton = document.querySelector("#backup-import");
 const backupStatus = document.querySelector("#backup-status");
 
 let tokenSaved = false;
+let savedServerOrigin = "";
 let pollTimer;
 let pendingImport = null;
 
@@ -106,8 +107,9 @@ function renderSettings(settings, populate = false) {
   if (!settings) return;
 
   tokenSaved = Boolean(settings.tokenSaved);
+  savedServerOrigin = settings.baseUrl || "";
   tokenState.textContent = tokenSaved
-    ? "Token saved locally. Leave this field blank to keep it, or enter a replacement."
+    ? "Token saved locally. A blank field keeps it for the same server. Enter a new token when changing servers."
     : "No token saved. Enter the token here only; never paste it into ChatGPT.";
   tokenInput.placeholder = tokenSaved
     ? "Saved — enter a replacement only"
@@ -175,6 +177,10 @@ form.addEventListener("submit", async (event) => {
   const approvalMessage = approvalMessageInput.value.trim();
   if (!approvalMessage) {
     setStatus("Enter the message the Approve button should send.", "error");
+    return;
+  }
+  if (!tokenInput.value.trim() && tokenSaved && baseUrl !== savedServerOrigin) {
+    setStatus("Enter a new Home Assistant token when changing the server address.", "error");
     return;
   }
   if (!tokenInput.value.trim() && !tokenSaved) {

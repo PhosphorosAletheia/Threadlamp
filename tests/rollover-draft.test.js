@@ -17,7 +17,7 @@ function destination(timing, captureRun = true) {
   h.setSelector("#prompt-textarea", [composer]);
   const runs = captureRun ? h.api.captureHeartbeatRunsForTest() : [];
   h.setRequestHandler(async () => ({ ok: true }));
-  const pending = { requestId: "receipt", sourceUrl: `https://chatgpt.com/g/${project}/c/original`, projectSegment: project, previousTitle: "Video production", message: "Continue", count: 2, limit: 20 };
+  const pending = { requestId: "receipt", claimedUrl:h.window.location.href, sourceUrl: `https://chatgpt.com/g/${project}/c/original`, projectSegment: project, previousTitle: "Video production", message: "Continue", count: 2, limit: 20 };
   return Object.assign(h, { composer, runs, pending });
 }
 
@@ -183,7 +183,7 @@ function retainedHistory(h) {
       assert.equal(h.api.state.error, false);
     }
   }
-  for (const invalid of [{requestId:null}, {sourceUrl:null}, {sourceUrl:`https://chatgpt.com/g/${project}`},
+  for (const invalid of [{claimedUrl:null}, {claimedUrl:sourceUrl + "-other"}, {requestId:null}, {sourceUrl:null}, {sourceUrl:`https://chatgpt.com/g/${project}`},
     {projectSegment:"g-p-" + "f".repeat(32)}, {sourceUrl:"https://chatgpt.com/g/g-p-" + "e".repeat(32) + "/c/source"}]) {
     const h = destination();
     await assert.rejects(h.api.startClaimedLogicRollover({...h.pending, ...invalid}), /could not be verified/);
@@ -361,7 +361,7 @@ function retainedHistory(h) {
     };
     h.setRequestHandler(async request => {
       if (request.type === "LOGIC_ROLLOVER_PREPARE") { prepared = request; return { ok: true, requestId: "handoff" }; }
-      if (request.type === "LOGIC_ROLLOVER_CLAIM") return { ok: true, pending: { ...prepared, sourceUrl: `https://chatgpt.com/g/${project}/c/source`, requestId: "handoff" } };
+      if (request.type === "LOGIC_ROLLOVER_CLAIM") return { ok: true, pending: { ...prepared, claimedUrl:h.window.location.href, sourceUrl: `https://chatgpt.com/g/${project}/c/source`, requestId: "handoff" } };
       return { ok: true };
     });
     Object.assign(h.api.state, { running: true, mode: "logic", logicPhase: "rolling_over", message: "Continue", count: 2, limit: 20, runId: 1 });

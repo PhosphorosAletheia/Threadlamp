@@ -24,7 +24,10 @@ globalThis.ThreadlampQueueStore = class {
       try {result = await this.request("Q_LOAD");}
       catch (error) {if (window.location.href !== destination) continue; throw error;}
       if (window.location.href !== destination) continue;
-      this.loaded = true; this.onLoad(result.items.map(item => ({...item, url:destination}))); return;
+      this.loaded = true;
+      this.reviewedId = result.pendingId || null;
+      this.onLoad(result.items.map(item => ({...item, held:item.id === this.reviewedId, url:destination})));
+      return;
     }
     throw Object.assign(new Error("The chat kept changing while restoring its queue. Wait for the destination to settle and reload before resuming."),
       {queueOperation:"Q_LOAD",queueFailure:"route"});
@@ -56,7 +59,27 @@ globalThis.ThreadlampQueueStore = class {
     const url = window.location.href, snapshot = items.map(({id,text}) => ({id,text}));
     return this.enqueue(async () => {
       if (url !== this.url || window.location.href !== url) throw new Error("The chat changed before its queue was saved.");
-      return this.request("Q_SAVE", {items:snapshot});
+      return this.request("Q_SAVE", {items:snapshot, reviewedId:this.reviewedId});
+    });
+  }
+  reserve(item) {
+    return this.enqueue(async () => {
+      if (item.url !== this.url || item.url !== window.location.href) throw new Error("The queue changed conversations before Send.");
+      const result = await this.request("Q_RESERVE", {id:item.id});
+      if (!result.token) throw new Error("Queue delivery was not reserved.");
+      this.reviewedId = item.id;
+      return result.token;
+    });
+  }
+  settle(from, token, delivered) {
+    return this.enqueue(async () => {
+      const result = await chrome.runtime.sendMessage({type:"Q_SETTLE", url:window.location.href, from, token, delivered});
+      if (!result?.ok) throw new Error(result?.error || "Queue delivery could not be confirmed. Inspect the original queue.");
+      if (this.url === from) {
+        if (this.version !== result.previousVersion) throw new Error("Another page changed this queue. Reload to see its latest state.");
+        this.reviewedId = null;
+        this.version = result.version;
+      }
     });
   }
   move({validate, onRetry, retarget} = {}) {
@@ -89,9 +112,10 @@ globalThis.ThreadlampQueueStore = class {
       }
     });
   }
-  handoff(requestId) {
+  handoff(requestId, destination = window.location.href) {
     return this.enqueue(async () => {
-      this.url = window.location.href;
+      if (window.location.href !== destination) throw new Error("The handoff destination changed before queue transfer.");
+      this.url = destination;
       return this.request("Q_HANDOFF", {requestId});
     });
   }

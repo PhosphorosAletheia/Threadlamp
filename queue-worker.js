@@ -47,7 +47,7 @@
     await chrome.storage.local.set({[KEY]:all});
   }
   const entry = (all, key) => all[key] || {version:0, items:[]};
-  const reply = record => ({ok:true, version:record.version, items:record.items});
+  const reply = record => ({ok:true, version:record.version, items:record.items, pendingId:record.dispatch?.id || null});
   const cleanUrl = value => typeof value === "string" ? value.split(/[?#]/)[0] : "";
   const failure = (code, message) => Object.assign(new Error(message), {queueFailure:code});
   async function verifyPage(request, sender) {
@@ -102,15 +102,43 @@
       const current = storedIdentity(identity(request.url, tab.id), all);
       const existing = entry(all, current.key);
       if (request.type === "Q_LOAD") return reply(existing);
+      if (request.type === "Q_RESERVE") {
+        if (!existing.items.length || request.version !== existing.version || existing.dispatch || existing.items[0].id !== request.id) {
+          throw new Error("The queued instruction changed or has an unconfirmed send. Inspect the queue.");
+        }
+        existing.dispatch = {id:request.id, token:crypto.randomUUID(), tabId:tab.id};
+        existing.version++;
+        await save(all);
+        return {...reply(existing), token:existing.dispatch.token};
+      }
+      if (request.type === "Q_SETTLE") {
+        // A same-tab navigation may already have happened. Resolve only the
+        // original reservation. Never copy its text to the new route.
+        const source = storedIdentity(identity(request.from, tab.id), all);
+        const record = all[source.key], dispatch = record?.dispatch;
+        if (!dispatch || dispatch.tabId !== tab.id || dispatch.token !== request.token
+          || source.origin !== current.origin || typeof request.delivered !== "boolean") {
+          throw new Error("The pending queue delivery changed. Inspect the original queue.");
+        }
+        if (request.delivered) record.items = record.items.filter(item => item.id !== dispatch.id);
+        delete record.dispatch;
+        record.version++;
+        await save(all);
+        return {...reply(record), previousVersion:record.version-1};
+      }
       if (request.type === "Q_SAVE") {
         if (request.version !== existing.version) throw new Error("The saved queue changed in another page. Reload this chat to review it; no message was sent.");
         const next = {version:existing.version + 1, items:items(request.items)};
+        if (existing.dispatch) {
+          if (next.items.some(item => item.id === existing.dispatch.id)) next.dispatch = existing.dispatch;
+          else if (request.reviewedId !== existing.dispatch.id) throw new Error("Inspect the unconfirmed queued instruction before removing it.");
+        }
         all[current.key] = next; await save(all); return reply(next);
       }
       if (request.type === "Q_MOVE") {
         const previous = storedIdentity(identity(request.from, tab.id), all), prior = entry(all, previous.key);
         if (previous.key === current.key) return reply(existing);
-        if (previous.chat || !current.chat || previous.project !== current.project || previous.origin !== current.origin
+        if (prior.dispatch || existing.dispatch || previous.chat || !current.chat || previous.project !== current.project || previous.origin !== current.origin
           || request.version !== prior.version || existing.items.length) throw new Error("The new conversation's queue could not be verified. Inspect it before resuming.");
         all[current.key] = {version:existing.version+1, items:prior.items};
         all[previous.key] = {version:prior.version+1, items:[]};
@@ -119,11 +147,12 @@
       if (request.type === "Q_HANDOFF") {
         const pending = (await getPendingRollovers())[String(request.requestId || "")];
         if (!pending || pending.completed || pending.expiresAt <= Date.now() || pending.claimedBy !== tab.id
+          || !pending.claimedUrl || cleanUrl(pending.claimedUrl) !== cleanUrl(request.url)
           || !sameRolloverProject(current.project, pending.projectSegment) || current.origin !== new URL(pending.sourceUrl).origin) {
           throw new Error("The handoff no longer owns this queue.");
         }
         const previous = storedIdentity(identity(pending.sourceUrl, pending.sourceTabId), all), prior = entry(all, previous.key);
-        if (previous.key === current.key || prior.transfer === request.requestId || existing.items.length) throw new Error("The handoff queue was already transferred or the destination has a queue. Inspect it before resuming.");
+        if (prior.dispatch || existing.dispatch || previous.key === current.key || prior.transfer === request.requestId || existing.items.length) throw new Error("The handoff queue was already transferred or the destination has a queue. Inspect it before resuming.");
         const expected = items(pending.queuedPrompts || []);
         if (all[previous.key] && JSON.stringify(prior.items) !== JSON.stringify(expected)) throw new Error("The source queue changed during the handoff. No messages were transferred.");
         all[current.key] = {version:existing.version+1, items:expected};

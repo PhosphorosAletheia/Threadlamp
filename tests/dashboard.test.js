@@ -232,6 +232,17 @@ async function contentTests() {
 }
 
 async function workerTests() {
+  {
+    const env = await harness(), snapshot = {instanceId:"fixture",url:sourceUrl,revision:"1"};
+    let sends = 0;
+    env.setPageHandler((id, msg) => {if(msg.type==="DB_SNAPSHOT") return snapshot; sends++;});
+    const cmd={type:"DB_COMMAND",action:"reply",commandId:"missing-ack",target:target(snapshot),payload:{text:"Fixture"}};
+    for (let i=0;i<2;i++) {
+      const result=await env.dispatch(cmd,popup);
+      assert.equal(result.ok,false);assert.equal(result.uncertain,true);
+    }
+    assert.equal(sends,1);
+  }
   const h = await harness();
   const snapshots = new Map([...h.tabs].map(([id, tab]) => [id, { instanceId: `page-${id}`, revision: "1", url: tab.url,
     running: true, mode: "logic", logicPhase: "monitoring", detail: "Working", count: 0, limit: 5 }]));

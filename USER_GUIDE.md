@@ -112,9 +112,11 @@ Added messages are saved in this Chrome profile and restored when the same saved
 conversation is reopened, including after a browser restart. Stop preserves them;
 use **Remove** or **Clear queue** to discard them. Text still being typed in an
 editor is not a saved queue entry. Queue restoration does not itself start a run.
-The extension saves removal of the next entry before clicking Send. If interrupted
-at that point, inspect the draft and chat: that entry is not automatically replayed,
-even when delivery is uncertain. Later entries remain queued. A storage or
+Threadlamp reserves the next instruction before Send. If preparation stops before
+the click, the instruction stays queued. If a reload or connection loss leaves
+delivery unconfirmed, inspect the conversation and draft. Remove the marked item
+after confirming delivery, or copy it, remove it, and add it again to retry.
+Later entries keep their order. A storage or
 competing-tab conflict stops sending; reload the correct chat to review its saved
 queue before resuming. Keep one active automation tab per conversation.
 

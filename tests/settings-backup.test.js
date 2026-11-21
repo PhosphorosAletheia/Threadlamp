@@ -106,7 +106,7 @@ async function backgroundHarness() {
   vm.createContext(context);
   const source = `${fs.readFileSync(path.join(root, "background.js"), "utf8")}
     Object.assign(globalThis.__test, {
-      exportSettingsSnapshot,
+      saveConfig, exportSettingsSnapshot,
       normalizeSettingsSnapshot,
       validateSettingsSnapshotForImport,
       importSettingsSnapshot,
@@ -166,6 +166,17 @@ async function testEncryptedRoundTrip() {
 }
 
 async function testSnapshotValidationAndRestore() {
+  const server = await backgroundHarness();
+  const first = {baseUrl:"https://first.invalid", enabled:false, notifyAction:"notify.mobile_app_fixture",
+    approvalMessage:"Proceed.", token:"fixture-only"};
+  await server.api.saveConfig(first);
+  await server.api.saveConfig({...first,token:""});
+  for (const baseUrl of ["https://second.invalid","http://first.invalid","https://first.invalid:8443"]) {
+    await assert.rejects(server.api.saveConfig({...first,baseUrl,token:""}), /new Home Assistant token/);
+    assert.equal(server.api.getConfigForTest().baseUrl,first.baseUrl);
+  }
+  await server.api.saveConfig({...first,baseUrl:"https://second.invalid",token:"different-fixture"});
+  assert.equal(server.api.getConfigForTest().token,"different-fixture");
   const harness = await backgroundHarness();
   const { api, local } = harness;
   api.setConfigForTest({

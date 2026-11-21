@@ -6,6 +6,7 @@ const fs = require("node:fs"), path = require("node:path"), os = require("node:o
 const schema = require("../diagnostics-schema.js"), {saveReport} = require("../helper/diagnostics.js");
 const {contentHarness, visibleElement} = require("./rollover.test.js");
 test("handoff and reconnection trust failures are distinct from timeouts and missing flags",()=>{
+  assert.equal(schema.snapshot({phase:"waiting_external"}).phase,"waiting_external");
   assert.equal(schema.reason("Untrusted rollover request."),"handoff_sender");
   assert.equal(schema.reason("Untrusted reconnection request."),"reconnect_sender");
   assert.equal(schema.reason("Logic Mode paused: found the latest assistant turn (733 characters) but no valid final flag."),"logic_flag_missing");

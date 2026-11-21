@@ -14,7 +14,7 @@
     "summary_http", "summary_busy", "summary_size", "summary_settings", "summary_internal", "queue_storage",
     "rewrite_timeout", "rewrite_network", "rewrite_cancelled", "rewrite_rate_limit", "rewrite_access", "rewrite_response", "rewrite_busy", "rewrite_other"]);
   const modes = new Set(["idle", "logic", "loop", "setup"]);
-  const phases = new Set(["idle", "starting", "monitoring", "waiting_user", "waiting", "sleeping", "rolling_over",
+  const phases = new Set(["idle", "starting", "monitoring", "waiting_user", "waiting_external", "waiting", "sleeping", "rolling_over",
     "stopping", "update_paused", "recovery_paused", "reconnecting", "resuming", "arming_heartbeat", "server_setup", "sending"]);
   const numbers = ["runId", "count", "limit", "queueCount", "draftLength", "userLength", "userRenderedLength",
     "expectedLength", "paragraphs", "breaks", "searchIdCount", "wrapperTurns", "inputLength", "durationMs",
@@ -53,7 +53,7 @@
       phase: phases.has(input.phase) ? input.phase : "idle"};
     for (const key of numbers) if (Number.isInteger(input[key]) && input[key] >= 0 && input[key] <= 10000000) out[key] = input[key];
     for (const key of booleans) if (typeof input[key] === "boolean") out[key] = input[key];
-    if (["Q_LOAD", "Q_SAVE", "Q_MOVE", "Q_HANDOFF"].includes(input.queueOperation)) out.queueOperation = input.queueOperation;
+    if (["Q_LOAD", "Q_SAVE", "Q_RESERVE", "Q_SETTLE", "Q_MOVE", "Q_HANDOFF"].includes(input.queueOperation)) out.queueOperation = input.queueOperation;
     if (["invalid_reply", "version_changed", "ping_timeout", "ping_failed"].includes(input.reattachReason)) out.reattachReason = input.reattachReason;
     if (["sender", "route", "document", "ownership", "storage"].includes(input.queueFailure)) out.queueFailure = input.queueFailure;
     if (["unavailable", "missing", "identity", "frame", "top", "route", "tab"].includes(input.queueProof)) out.queueProof = input.queueProof;

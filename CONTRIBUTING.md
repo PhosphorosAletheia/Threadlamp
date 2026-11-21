@@ -20,6 +20,9 @@ Run the offline tests with Node.js 18 or newer and the release checks with Pytho
 
 ```sh
 node --test tests/*.test.js
+node tests/handoff-reader.browser.js
+node tests/attach.browser.js
+node tests/lan-browser.smoke.js
 python3 scripts/check_release.py
 ```
 
