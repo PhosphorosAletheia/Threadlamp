@@ -25,9 +25,22 @@
     const ws = new WebSocket(`ws://127.0.0.1:${settings.port}/threadlamp/bridge`);
     socket = ws; phase = "connecting"; detail = "Connecting to the local helper…"; lastSeen = Date.now();
     const current = () => socket === ws && epoch === generation && settings.enabled;
-    let inFlight = 0;
-    ws.onopen = async () => {
+    const clientNonce = crypto.randomUUID();
+    let handshake = "challenge", inFlight = 0;
+    ws.onopen = () => {
       if (!current()) return ws.close();
+      ws.send(JSON.stringify({type:"hello",protocol:LanProtocol.protocol,nonce:clientNonce}));
+      timer = setTimeout(() => {if (current() && handshake !== "complete") ws.close();}, 10000);
+    };
+    async function authenticate(message) {
+      if (handshake !== "challenge" || !LanProtocol.validNonce(message.nonce)) return ws.close();
+      handshake = "verifying";
+      const encoder = new TextEncoder();
+      const key = await crypto.subtle.importKey("raw",encoder.encode(settings.token),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+      const sign = async role => Array.from(new Uint8Array(await crypto.subtle.sign("HMAC", key,
+        encoder.encode(LanProtocol.proofText(role, clientNonce, message.nonce)))), b=>b.toString(16).padStart(2,"0")).join("");
+      if (message.proof !== await sign("helper")) return ws.close();
+      const proof = await sign("extension");
       let completedReload;
       try {
         const [saved, session] = await Promise.all([
@@ -38,21 +51,30 @@
       } catch { return ws.close(); }
       if (!current() || ws.readyState !== WebSocket.OPEN) return;
       const manifest = chrome.runtime.getManifest();
-      ws.send(JSON.stringify({type:"auth", protocol:LanProtocol.protocol, token:settings.token,
+      handshake = "ready";
+      ws.send(JSON.stringify({type:"auth", protocol:LanProtocol.protocol, proof,
         capabilities:["diagnostics-v1", "reload-v1"], completedReload, version:manifest.version_name || manifest.version}));
-      timer = setInterval(() => {
-        if (!current()) return;
-        if (Date.now() - lastSeen > 45000) return ws.close();
-        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type:"ping"}));
-      }, 20000);
-    };
+    }
     ws.onmessage = async event => {
       if (!current() || typeof event.data !== "string" || event.data.length > LanProtocol.requestLimit) return ws.close();
       let message;
       try { message = JSON.parse(event.data); } catch { return ws.close(); }
       if (!message || typeof message !== "object" || Array.isArray(message)) return ws.close();
       lastSeen = Date.now();
-      if (message.type === "ready" && message.protocol === LanProtocol.protocol) {
+      if (handshake !== "complete") {
+        if (message.protocol !== LanProtocol.protocol) return ws.close();
+        if (message.type === "challenge") {
+          try {await authenticate(message);} catch {ws.close();}
+          return;
+        }
+        if (message.type !== "ready" || handshake !== "ready") return ws.close();
+        handshake = "complete";
+        clearTimeout(timer);
+        timer = setInterval(() => {
+          if (!current()) return;
+          if (Date.now() - lastSeen > 45000) return ws.close();
+          if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type:"ping"}));
+        }, 20000);
         phase = "connected"; detail = "LAN helper connected. Authenticated dashboard controls are enabled."; return;
       }
       if (message.type === "pong") return;

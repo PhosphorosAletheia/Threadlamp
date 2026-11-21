@@ -1,5 +1,8 @@
 # LAN dashboard
 
+When upgrading to 1.21.9, restart the updated desktop helper and reload the updated extension. Both ends use the existing pairing token to verify each other. Older helpers and extensions use an incompatible handshake.
+
+
 The optional helper lets you use Threadlamp's dashboard from another computer,
 phone, or tablet on your private network. It includes message queues, broadcasts,
 Logic Mode controls, heartbeat schedules, and project-server controls. Chrome,

@@ -27,6 +27,9 @@ function installableHtml(html) {
     .replace("</head>", '<link rel="manifest" href="/app.webmanifest"><meta name="theme-color" content="#090506"><link rel="stylesheet" href="/install.css"><script defer src="/install.js"></script></head>');
 }
 const cookieName = "__Host-threadlamp";
+function bridgeProof(key, role, client, server) {
+  return crypto.createHmac("sha256",key).update(protocol.proofText(role,client,server)).digest("hex");
+}
 function reloadProof(key, challenge) {
   return crypto.createHmac("sha256", key).update("threadlamp-local-reload-v1:" + challenge).digest("hex");
 }
@@ -190,7 +193,7 @@ function createHelper(config, tls, {rpcTimeout = 35000, authTimeout = 5000, diag
   });
   wss.on("connection", ws => {
     peers.add(ws);
-    let authenticated = false;
+    let authenticated = false, clientNonce = null, serverNonce = null;
     const authTimer = setTimeout(() => ws.terminate(),authTimeout);
     ws.on("error", () => {});
     ws.on("message", (data,binary) => {
@@ -201,8 +204,17 @@ function createHelper(config, tls, {rpcTimeout = 35000, authTimeout = 5000, diag
         if (!message || typeof message !== "object" || Array.isArray(message)) return ws.terminate();
       } catch { return ws.terminate(); }
       if (!authenticated) {
-        if (message.type !== "auth" || message.protocol !== protocol.protocol || typeof message.token !== "string"
-          || !equal(message.token,config.bridgeToken) || peer) return ws.close();
+        if (peer || message.protocol !== protocol.protocol) return ws.close();
+        if (!clientNonce) {
+          if (message.type !== "hello" || !protocol.validNonce(message.nonce)) return ws.close();
+          clientNonce = message.nonce;
+          serverNonce = crypto.randomUUID();
+          ws.send(JSON.stringify({type:"challenge",protocol:protocol.protocol,nonce:serverNonce,
+            proof:bridgeProof(config.bridgeToken,"helper",clientNonce,serverNonce)}));
+          return;
+        }
+        if (message.type !== "auth" || typeof message.proof !== "string"
+          || !equal(message.proof,bridgeProof(config.bridgeToken,"extension",clientNonce,serverNonce))) return ws.close();
         clearTimeout(authTimer); authenticated = true; peer = ws; peerSeen = Date.now();
         reloadChallenge = Array.isArray(message.capabilities) && message.capabilities.includes("reload-v1") ? token() : null;
         ws.send(JSON.stringify({type:"ready",protocol:protocol.protocol}));
@@ -263,4 +275,4 @@ function createHelper(config, tls, {rpcTimeout = 35000, authTimeout = 5000, diag
     } catch(error) { await close(); throw error; }
   }};
 }
-module.exports = {createHelper,hash,reloadProof};
+module.exports = {createHelper,hash,reloadProof,bridgeProof};

@@ -65,8 +65,15 @@ test("LAN helper authenticates, restricts authority, and never replays uncertain
   assert.match((await req("/rpc",{type:"DB_LIST"},cookie)).text,/offline/);
   async function connect(token=config.bridgeToken,capabilities=[],receipt={}) {
     const ws=new WebSocket(`ws://127.0.0.1:${bridgePort}/threadlamp/bridge`,{origin:`chrome-extension://${"a".repeat(32)}`});
-    await once(ws,"open"); const result=Promise.race([once(ws,"message").then(([data])=>JSON.parse(data)),once(ws,"close").then(()=>null)]);
-    ws.send(JSON.stringify({type:"auth",protocol:1,token,capabilities,...receipt}));return {ws,result:await result};
+    await once(ws,"open");
+    const receive=()=>Promise.race([once(ws,"message").then(([data])=>JSON.parse(data)),once(ws,"close").then(()=>null)]);
+    const challenge=receive(),nonce=require("node:crypto").randomUUID();
+    ws.send(JSON.stringify({type:"hello",protocol:2,nonce}));
+    const server=await challenge;
+    if (!server) return {ws,result:null};
+    const result=receive(),{bridgeProof}=require("../helper/server.js");
+    ws.send(JSON.stringify({type:"auth",protocol:2,proof:bridgeProof(token,"extension",nonce,server.nonce),capabilities,...receipt}));
+    return {ws,result:await result};
   }
   const bad=await connect("x".repeat(43));assert.equal(bad.result,null);
   const first=await connect();assert.equal(first.result.type,"ready");

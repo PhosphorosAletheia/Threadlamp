@@ -19,7 +19,15 @@ test("paired LAN worker revokes stale sockets and preserves dashboard identity c
   assert.equal(sockets.length,0);
   const saved=await h.dispatch({type:"LAN_SAVE",enabled:true,token,port:3211});assert.equal(saved.ok,true);assert.equal(saved.token,undefined);
   const socket=sockets[0];assert.equal(socket.url,"ws://127.0.0.1:3211/threadlamp/bridge");await socket.open();
-  assert.equal(socket.sent[0].token,token);await socket.receive({type:"ready",protocol:1});
+  const authenticate = async target => {
+    const hello=target.sent[0], nonce=require("node:crypto").randomUUID();
+    const {bridgeProof}=require("../helper/server.js");
+    assert.equal(hello.type,"hello"); assert.equal(JSON.stringify(hello).includes(token),false);
+    await target.receive({type:"challenge",protocol:2,nonce,proof:bridgeProof(token,"helper",hello.nonce,nonce)});
+    assert.equal(target.sent[1].proof,bridgeProof(token,"extension",hello.nonce,nonce));
+    await target.receive({type:"ready",protocol:2});
+  };
+  await authenticate(socket);
   assert.equal((await h.dispatch({type:"LAN_GET"})).phase,"connected");
   const snapshot={url:sourceUrl,instanceId:"agent-A",revision:"current",running:true,online:true};
   let executed=0;h.setPageHandler(async(id,message)=>{
@@ -35,7 +43,7 @@ test("paired LAN worker revokes stale sockets and preserves dashboard identity c
   await socket.receive({type:"request",id:"repeat",request});assert.equal(executed,1,"receipt prevents duplicate dispatch");
   await socket.receive({type:"request",id:"settings",request:{type:"HA_GET_SETTINGS"}});
   assert.deepEqual(Object.keys(socket.sent.at(-1).response).sort(),["approvalMessage","connection","enabled"]);
-  assert.deepEqual(socket.sent[0].capabilities,["diagnostics-v1","reload-v1"]);
+  assert.deepEqual(socket.sent[1].capabilities,["diagnostics-v1","reload-v1"]);
   await socket.receive({type:"request",id:"diagnostics",request:{type:"DG_EXPORT"}});
   assert.equal(socket.sent.at(-1).response.ok,true);
   assert.equal(socket.sent.at(-1).response.report.schema,1);
@@ -59,7 +67,14 @@ test("paired LAN worker revokes stale sockets and preserves dashboard identity c
   h.context.releaseInitialization();await waiting;assert.equal(executed,1);
   vm.runInContext("initializationPromise = previousInitialization",h.context);
   await socket.receive({type:"request",id:"old-socket",request});assert.equal(executed,1);
-  await h.dispatch({type:"LAN_SAVE",enabled:true});const next=sockets[1];await next.open();await next.receive({type:"ready",protocol:1});
+  await h.dispatch({type:"LAN_SAVE",enabled:true});const next=sockets[1];await next.open();await authenticate(next);
   await next.receive({type:"request",id:"forbidden",request:{type:"SETTINGS_EXPORT"}});assert.equal(next.readyState,3);assert.equal(executed,1);
   await h.dispatch({type:"LAN_SAVE",enabled:false});
+  for (const response of [{type:"ready",protocol:2}, {type:"challenge",protocol:2,nonce:require("node:crypto").randomUUID(),proof:"invalid"}]) {
+    await h.dispatch({type:"LAN_SAVE",enabled:true});
+    const unverified=sockets.at(-1);await unverified.open();await unverified.receive(response);
+    assert.equal(unverified.readyState,3);
+    assert.deepEqual(unverified.sent.map(m=>m.type),["hello"]);
+    await h.dispatch({type:"LAN_SAVE",enabled:false});
+  }
 });

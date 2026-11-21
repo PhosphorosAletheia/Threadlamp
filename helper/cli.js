@@ -14,17 +14,23 @@ function init(directory, host, port = 8443, bridgePort = 3211) {
   for (const number of [port,bridgePort]) if (!Number.isInteger(number) || number < 1024 || number > 65535) throw new Error("Ports must be 1024–65535.");
   if (host === "127.0.0.1" && port === bridgePort) throw new Error("Use different web and bridge ports.");
   if (fs.existsSync(directory)) throw new Error("Setup directory already exists. Use it with start or choose a new directory; existing credentials were not changed.");
-  fs.mkdirSync(directory,{recursive:true,mode:0o700}); fs.chmodSync(directory,0o700);
-  const key = path.join(directory,"server-key.pem"), cert = path.join(directory,"server-cert.pem");
-  execFileSync("openssl",["req","-x509","-newkey","rsa:3072","-sha256","-nodes","-days","365","-subj","/CN=Threadlamp LAN",
-    "-addext",`subjectAltName=IP:${host}`,"-keyout",key,"-out",cert],{stdio:"ignore"});
-  fs.chmodSync(key,0o600);
-  const accessKey = crypto.randomBytes(32).toString("base64url"), bridgeToken = crypto.randomBytes(32).toString("base64url");
-  const config = {version:1,origin:`https://${host}:${port}`,bridgePort,bridgeToken,passwordHash:hash(accessKey)};
-  fs.writeFileSync(path.join(directory,"config.json"),JSON.stringify(config,null,2)+"\n",{mode:0o600,flag:"wx"});
-  const fingerprint = new crypto.X509Certificate(fs.readFileSync(cert)).fingerprint256;
-  fs.writeFileSync(path.join(directory,"pairing.txt"),`Threadlamp LAN dashboard: ${config.origin}\nDashboard access key: ${accessKey}\nExtension pairing token: ${bridgeToken}\nLocal bridge port: ${bridgePort}\nCertificate SHA-256: ${fingerprint}\n`,{mode:0o600,flag:"wx"});
-  return {origin:config.origin,directory,fingerprint};
+  fs.mkdirSync(path.dirname(directory), {recursive:true,mode:0o700});
+  const staging = fs.mkdtempSync(path.join(path.dirname(directory), ".threadlamp-init-"));
+  try {
+    const key = path.join(staging,"server-key.pem"), cert = path.join(staging,"server-cert.pem");
+    execFileSync("openssl",["req","-x509","-newkey","rsa:3072","-sha256","-nodes","-days","365","-subj","/CN=Threadlamp LAN",
+      "-addext",`subjectAltName=IP:${host}`,"-keyout",key,"-out",cert],{stdio:"ignore"});
+    fs.chmodSync(key,0o600);
+    const accessKey = crypto.randomBytes(32).toString("base64url"), bridgeToken = crypto.randomBytes(32).toString("base64url");
+    const config = {version:1,origin:`https://${host}:${port}`,bridgePort,bridgeToken,passwordHash:hash(accessKey)};
+    fs.writeFileSync(path.join(staging,"config.json"),JSON.stringify(config,null,2)+"\n",{mode:0o600,flag:"wx"});
+    const fingerprint = new crypto.X509Certificate(fs.readFileSync(cert)).fingerprint256;
+    fs.writeFileSync(path.join(staging,"pairing.txt"),`Threadlamp LAN dashboard: ${config.origin}\nDashboard access key: ${accessKey}\nExtension pairing token: ${bridgeToken}\nLocal bridge port: ${bridgePort}\nCertificate SHA-256: ${fingerprint}\n`,{mode:0o600,flag:"wx"});
+    fs.renameSync(staging,directory);
+    return {origin:config.origin,directory,fingerprint};
+  } finally {
+    fs.rmSync(staging, {recursive:true, force:true});
+  }
 }
 async function reloadExtension(config) {
   const url = `http://127.0.0.1:${config.bridgePort}/threadlamp/reload`;

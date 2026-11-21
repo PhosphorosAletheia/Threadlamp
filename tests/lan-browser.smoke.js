@@ -12,7 +12,10 @@ async function port(){const s=net.createServer();s.listen(0,"127.0.0.1");await o
     const webPort=await port(),bridgePort=await port(),privateDir=path.join(dir,"private");init(privateDir,"127.0.0.1",webPort,bridgePort);
     const config=JSON.parse(fs.readFileSync(path.join(privateDir,"config.json"))),password=fs.readFileSync(path.join(privateDir,"pairing.txt"),"utf8").match(/Dashboard access key: (.+)/)[1];
     helper=createHelper(config,{key:fs.readFileSync(path.join(privateDir,"server-key.pem")),cert:fs.readFileSync(path.join(privateDir,"server-cert.pem"))});await helper.start();
-    bridge=new WebSocket(`ws://127.0.0.1:${bridgePort}/threadlamp/bridge`,{origin:`chrome-extension://${"a".repeat(32)}`});await once(bridge,"open");const ready=once(bridge,"message");bridge.send(JSON.stringify({type:"auth",protocol:1,token:config.bridgeToken}));await ready;
+    bridge=new WebSocket(`ws://127.0.0.1:${bridgePort}/threadlamp/bridge`,{origin:`chrome-extension://${"a".repeat(32)}`});await once(bridge,"open");const challenge=once(bridge,"message");
+    const nonce=require("node:crypto").randomUUID();bridge.send(JSON.stringify({type:"hello",protocol:2,nonce}));
+    const server=JSON.parse((await challenge)[0]), ready=once(bridge,"message");
+    bridge.send(JSON.stringify({type:"auth",protocol:2,proof:require("../helper/server.js").bridgeProof(config.bridgeToken,"extension",nonce,server.nonce)}));await ready;
     const agent={tabId:17,instanceId:"invented-agent",revision:"1",url:"https://chatgpt.com/g/g-p-0123456789abcdef0123456789abcdef-example/c/example",title:"Example Project",chatTitle:"Example chat",online:true,running:false,mode:"idle",logicPhase:"idle",queuedPrompts:[],capabilities:{queue:true,queue_append:true,cancel_queue:true,start_logic:true}};
     const actions=[],rewrites=[],hostPermissions=[]; let diagnosticEnabled=true, diagnosticCleared=false, serverConnection=null, hostGranted=false;
     bridge.on("message",bytes=>{
