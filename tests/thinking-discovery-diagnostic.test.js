@@ -13,7 +13,7 @@ const source = fs.readFileSync(path.join(root, "diagnostics/inspect-thinking-dis
 const content = fs.readFileSync(path.join(root, "content.js"), "utf8");
 for (const [start, end] of [
   ["  function isVisible(", "  function isGenerating("],
-  ["  function buttonIsEnabled(", "  async function ensureHighThinking("],
+  ["  function buttonIsEnabled(", "  async function ensureHandoffModel("],
   ["  function findComposerShell(", "  function updateQuickActions("]
 ]) assert.ok(source.includes(content.slice(content.indexOf(start), content.indexOf(end))), "selector baseline must match source");
 
@@ -30,15 +30,15 @@ function element(text = "", attrs = {}) {
     focus() { throw new Error("Diagnostic must not focus"); }
   };
 }
-function inspect({ draftText = null, bannerText = "", text = "High", duplicate = false, unsupported = false, outside = false, hidden = false, disabled = false, navigate = false, late = false } = {}) {
+function inspect({ draftText = null, bannerText = "", text = "Pro", duplicate = false, unsupported = false, outside = false, hidden = false, disabled = false, navigate = false, late = false } = {}) {
   const draft = draftText ?? "PRIVATE DRAFT MUST NEVER BE PRINTED";
   const transcript = "PRIVATE TRANSCRIPT High";
   const composer = element(draft); composer.tagName = "DIV";
   const form = element(); form.tagName = "FORM";
   composer.closest = selector => selector === "form" ? form : null;
-  const control = element(unsupported ? "Extended" : text, { "aria-label": "Select ChatGPT model", "aria-haspopup": "menu" });
+  const control = element(unsupported ? "Extended" : text, { "aria-label": unsupported ? "Other control" : "Select ChatGPT model", "aria-haspopup": "menu" });
   control.hidden = hidden; control.disabled = disabled;
-  const second = element("Medium", { "aria-haspopup": "menu" });
+  const second = element("GPT-6", { "aria-label": "Select ChatGPT model", "aria-haspopup": "menu" });
   const privateButton = element(transcript, { "aria-haspopup": "menu" });
   privateButton.closest = selector => selector.includes("[data-message-author-role]") ? {} : null;
   let controls = outside || late ? [] : [control, ...(duplicate ? [second] : [])];
@@ -75,18 +75,18 @@ function inspect({ draftText = null, bannerText = "", text = "High", duplicate =
   return JSON.parse(logs[1]);
 }
 let report = inspect();
-assert.equal(report.schemaVersion, 2);
+assert.equal(report.schemaVersion, 3);
 assert.equal(report.initial.rollover.draft.rawLength, "PRIVATE DRAFT MUST NEVER BE PRINTED".length);
 assert.equal(report.initial.rollover.extensionUI.overlayPresent, false);
 assert.equal(report.initial.rollover.page.savedConversation, true);
 assert.equal(report.initial.rollover.send.found, false);
 assert.equal(report.initial.detectorFoundControl, true);
 assert.equal(report.initial.scopedControls.length, 1, "transcript controls must be omitted");
-assert.equal(report.initial.scopedControls[0].recognizedAsHigh, true);
-for (const text of ["Thinking effort Medium", "Thinking effort High"]) {
+assert.equal(report.initial.scopedControls[0].showsPro, true);
+for (const text of ["Thinking effort", "GPT-6", "Pro"]) {
   report = inspect({ text });
   assert.equal(report.initial.detectorFoundControl, true);
-  assert.equal(report.initial.scopedControls[0].recognizedAsHigh, text.endsWith("High"));
+  assert.equal(report.initial.scopedControls[0].showsPro, text === "Pro");
 }
 report = inspect({ draftText: "This chat is a continuation of the project chat titled PRIVATE DRAFT MUST NEVER BE PRINTED\nStart Logic Mode for this conversation.", bannerText: "Cannot continue: thinking control missing." });
 assert.equal(report.initial.rollover.draft.containsContinuationPreamble, true);

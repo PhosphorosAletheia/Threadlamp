@@ -55,64 +55,61 @@
     );
   }
 
-  // Use accessible controls inside this composer's form, never transcript text
-  // or a page-wide button named High. Unsupported layouts stop the rollover.
-  function thinkingControlName(element) {
-    return String(element?.getAttribute("aria-label") || element?.innerText || element?.textContent || "")
-      .replace(/\s+/g, " ").trim().toLowerCase();
+  function pickerText(element) {
+    return String(element?.innerText || element?.textContent || "").trim().toLowerCase();
   }
 
-  function thinkingTriggerName(element) {
-    const name = thinkingControlName(element);
-    const text = String(element?.innerText || element?.textContent || "")
-      .replace(/\s+/g, " ").trim().toLowerCase();
-    // User-captured ChatGPT UI: the chip says High or Thinking effort High; its
-    // accessible label says Select ChatGPT model. Do not apply this exception
-    // to menu options, other labels, or model names that merely contain High.
-    if (name === "select chatgpt model" && element?.getAttribute("aria-haspopup") === "menu"
-      && /^(?:thinking effort )?(?:low|medium|high)$/.test(text)) return text;
-    return name;
+  function isModelTrigger(element) {
+    return element.getAttribute("aria-label") === "Select ChatGPT model"
+      && element.getAttribute("aria-haspopup") === "menu";
   }
 
   function findThinkingControl(composer) {
     const scope = composer?.closest("form") || (composer && findComposerShell(composer));
-    if (!scope) return null;
-    const candidates = [...scope.querySelectorAll("button, [role='button']")].filter((element) => {
-      if (!buttonIsEnabled(element)) return false;
-      const name = thinkingTriggerName(element);
-      const popup = element.getAttribute("aria-haspopup");
-      return /^(?:thinking|reasoning)(?: (?:effort|level|time))?(?:[:,]? (?:low|medium|high))?$/.test(name)
-        || (/^(?:low|medium|high)$/.test(name) && (popup === "menu" || popup === "listbox"));
-    });
+    const candidates = [...(scope?.querySelectorAll("button, [role='button']") || [])]
+      .filter(element => buttonIsEnabled(element) && isModelTrigger(element));
     return candidates.length === 1 ? candidates[0] : null;
-  }
-
-  function thinkingControlShowsHigh(control) {
-    return /^(?:(?:thinking|reasoning)(?: (?:effort|level|time))?[:,]? )?high$/.test(thinkingTriggerName(control));
   }
 
   function visibleThinkingMenus() {
     return [...document.querySelectorAll("[role='menu'], [role='listbox']")].filter(isVisible);
   }
 
-  function thinkingSliderState(menu, control) {
-    if (!menu?.isConnected || !isVisible(menu)
-      || thinkingControlName(control) !== "select chatgpt model") return null;
+  function modelMenu(control) {
+    if (control?.getAttribute("aria-expanded") !== "true") return null;
+    const menus = visibleThinkingMenus();
+    if (menus.length !== 1) return null;
+    const menu = menus[0];
+    if (menu.getAttribute("role") !== "menu") return null;
+    const owner = menu.getAttribute("aria-labelledby");
+    const targets = control.getAttribute("aria-controls");
+    if (targets ? !targets.split(/\s+/).includes(menu.id) : owner && !owner.split(/\s+/).includes(control.id)) return null;
+    return menu;
+  }
+
+  function gpt6Option(menu) {
+    const models = [...(menu?.querySelectorAll("[role='menuitemradio']") || [])].filter(isVisible);
+    const targets = models.filter(option => pickerText(option) === "gpt-6");
+    if (targets.length !== 1 || !buttonIsEnabled(targets[0])) return null;
+    const target = targets[0];
+    if (target.getAttribute("aria-checked") === "true" && models.some(option =>
+      option !== target && /^gpt-/.test(pickerText(option)) && option.getAttribute("aria-checked") === "true")) return null;
+    return target;
+  }
+
+  function thinkingSliderState(menu) {
+    if (!menu || gpt6Option(menu)?.getAttribute("aria-checked") !== "true") return null;
     const sliders = [...menu.querySelectorAll("[role='slider']")].filter(isVisible);
-    const powerControls = [...menu.querySelectorAll("[role='menuitem'][aria-label='Power']")].filter(buttonIsEnabled);
     const statuses = [...menu.querySelectorAll("[role='status']")].filter(isVisible);
-    if (sliders.length !== 1 || powerControls.length !== 1 || statuses.length !== 1) return null;
+    const powers = [...menu.querySelectorAll("[role='menuitem'][aria-label='Power']")].filter(buttonIsEnabled);
+    if (sliders.length !== 1 || statuses.length !== 1 || powers.length !== 1) return null;
     const slider = sliders[0];
-    // Captured at both Medium and High by the user. The thumb is aria-hidden
-    // and tabindex=-1 but geometrically visible; those attributes are expected.
+    const raw = slider.getAttribute("aria-valuenow");
     if (!buttonIsEnabled(slider) || slider.getAttribute("aria-valuemin") !== "0"
-      || slider.getAttribute("aria-valuemax") !== "2"
-      || slider.getAttribute("aria-orientation") !== "horizontal") return null;
-    const value = slider.getAttribute("aria-valuenow");
-    const status = thinkingControlName(statuses[0]);
-    if ((value === "1" && status === "medium, 2 of 3.")
-      || (value === "2" && status === "high, 3 of 3.")) return { slider, value };
-    return null;
+      || slider.getAttribute("aria-valuemax") !== "1" || !/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(raw)) return null;
+    const status = pickerText(statuses[0]);
+    const level = /^(instant|pro)(?:,? \d+ of \d+\.?)?$/.exec(status)?.[1];
+    return level ? {slider, value:Number(raw), level} : null;
   }
 
   function findComposerShell(composer) {
@@ -146,11 +143,6 @@
     return Boolean(element.querySelector(transcriptSelector)
       || element.querySelector("[contenteditable='true'], textarea, input:not([type='range'])"));
   }
-  function acceptedName(element) {
-    const name = thinkingTriggerName(element), popup = element.getAttribute("aria-haspopup");
-    return /^(?:thinking|reasoning)(?: (?:effort|level|time))?(?:[:,]? (?:low|medium|high))?$/.test(name)
-      || (/^(?:low|medium|high)$/.test(name) && (popup === "menu" || popup === "listbox"));
-  }
   function describe(element, scope, selected) {
     const button = element.matches("button, [role='button']");
     const inScope = Boolean(scope?.contains(element));
@@ -159,7 +151,7 @@
     if (!button) reasons.push("not_a_button_in_current_selector");
     if (!isVisible(element)) reasons.push("not_geometrically_visible");
     if (element.disabled || element.getAttribute("aria-disabled") === "true") reasons.push("disabled");
-    if (!acceptedName(element)) reasons.push("name_or_popup_not_supported");
+    if (!isModelTrigger(element)) reasons.push("name_or_popup_not_supported");
     return {
       tag: element.tagName, role: element.getAttribute("role"),
       text: label(element.innerText || element.textContent),
@@ -169,7 +161,7 @@
       ariaHidden: element.getAttribute("aria-hidden"),
       visible: isVisible(element), enabled: buttonIsEnabled(element),
       inCurrentScope: inScope, selectedByCurrentDetector: element === selected,
-      recognizedAsHigh: thinkingControlShowsHigh(element), rejectionReasons: reasons,
+      showsPro: isModelTrigger(element) && pickerText(element) === "pro", rejectionReasons: reasons,
       checked: element.getAttribute("aria-checked"), selected: element.getAttribute("aria-selected"),
       slider: element.matches("[role='slider'], input[type='range']") ? {
         min: element.getAttribute("aria-valuemin") || element.getAttribute("min"),
@@ -221,7 +213,7 @@
         .test(`${node.getAttribute("aria-label") || ""} ${node.innerText || node.textContent || ""}`)
         || ["menu", "listbox"].includes(node.getAttribute("aria-haspopup"))));
     const menus = visibleThinkingMenus().filter(safe);
-    const accepted = scoped.filter(node => node.matches("button, [role='button']") && buttonIsEnabled(node) && acceptedName(node));
+    const accepted = scoped.filter(node => node.matches("button, [role='button']") && buttonIsEnabled(node) && isModelTrigger(node));
     const findings = [];
     if (!composer) findings.push("No visible composer matched the extension's selectors.");
     else if (!form) findings.push("No composer form: the detector uses its send-button-based fallback container.");
@@ -244,7 +236,7 @@
         linkedToSelectedTrigger: Boolean(selected && (
           (menu.id && String(selected.getAttribute("aria-controls") || "").split(/\s+/).includes(menu.id))
           || (selected.id && String(menu.getAttribute("aria-labelledby") || "").split(/\s+/).includes(selected.id)))),
-        recognizedSliderValue: selected ? thinkingSliderState(menu, selected)?.value || null : null,
+        recognizedSliderValue: modelMenu(selected) === menu ? thinkingSliderState(menu)?.value ?? null : null,
         items: all("[role='menuitemradio'], [role='menuitem'], [role='option'], [role='radio'], [role='slider'], [role='status'], input[type='range'], button", menu)
           .filter(safe).slice(0, 40).map(node => describe(node, scope, selected))
       })),
@@ -259,7 +251,7 @@
     const samePage = window.location.href === initialUrl;
     const report = {
       diagnostic: "chatgpt-continue-loop/thinking-discovery",
-      schemaVersion: 2, selectorBaselineVersion: "1.8.9", capturedAt: new Date().toISOString(),
+      schemaVersion: 3, selectorBaselineVersion: "1.21.11", capturedAt: new Date().toISOString(),
       captureDelayMs: 8000, pageUnchanged: samePage,
       composerElementReplaced: samePage ? findComposer() !== initialComposer : null,
       initial, delayed: samePage ? snapshot() : null,

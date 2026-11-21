@@ -4,9 +4,9 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  * SPDX-License-Identifier: MPL-2.0 */
 "use strict";
+const { installPicker } = require("./model-picker-fixture.js");
 const assert = require("node:assert/strict");
 const { fixture } = require("./delivery-timeout.test.js");
-const { visibleElement } = require("./rollover.test.js");
 
 (async () => {
   for (const mode of ["logic", "loop"]) {
@@ -132,10 +132,7 @@ const { visibleElement } = require("./rollover.test.js");
       return {element, text:element.textContent};
     });
     if (scenario === "handoff") {
-      const form = visibleElement();
-      const high = visibleElement("High", {"aria-label":"Select ChatGPT model", "aria-haspopup":"menu", "aria-expanded":"false"});
-      form.querySelectorAll = () => [high];
-      f.composer.closest = selector => selector === "form" ? form : null;
+      installPicker(f, f.composer);
       f.setRequestHandler(async request => {
         f.requests.push(request);
         return request.type === "LOGIC_ROLLOVER_COMPLETE"

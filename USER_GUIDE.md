@@ -195,8 +195,8 @@ ChatGPT may collapse a long submitted prompt behind “Show more.” Threadlamp 
 An automatic handoff controls the new destination message box. After verifying
 the handoff record and destination project, Threadlamp clears any text restored
 there, including another agent's handoff or queued instructions. It builds a fresh
-continuation from the original conversation and that agent's own queue, verifies
-High thinking, and checks the complete prompt again before sending. Do not enter
+continuation from the original conversation and that agent's own queue, selects
+GPT-6 with Pro effort, and checks the complete prompt again before sending. Do not enter
 text in the new destination while a handoff is underway. A change during
 verification, an expired handoff, or an unverified project still stops the send.
 If the destination does not become ready, the stopped notice identifies the check
@@ -385,7 +385,7 @@ Local diagnostics are on by default. Threadlamp records its version, content-scr
 version, event times, anonymized project/chat references, tab identifiers, state
 changes, and the checks around automatic sends and handoffs. Error snapshots keep
 recent events from that tab, including draft/message lengths, structural checks,
-High-thinking checks, identity-confirmation results, page reload/discard indicators,
+model and effort checks, identity-confirmation results, page reload/discard indicators,
 and extension code locations where an error was reported. Handoff confirmation
 retries, handoff trust failures, reconnection trust failures and missing final
 Logic flags have separate diagnostic categories. Recovery records distinguish

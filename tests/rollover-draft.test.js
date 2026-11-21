@@ -4,6 +4,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  * SPDX-License-Identifier: MPL-2.0 */
 "use strict";
+const { installPicker } = require("./model-picker-fixture.js");
 const assert = require("node:assert/strict");
 const { contentHarness, visibleElement, backgroundHarness } = require("./rollover.test.js");
 const project = "g-p-0123456789abcdef0123456789abcdef-video-production";
@@ -161,9 +162,7 @@ function retainedHistory(h) {
       const claimed = await worker.api.claimLogicRollover(receipt, destinationSender);
       assert.equal(claimed.pending.sourceUrl, source);
       h.composer.textContent = stale;
-      const form = visibleElement();
-      form.querySelectorAll = () => [visibleElement("High", {"aria-label":"Select ChatGPT model", "aria-haspopup":"menu", "aria-expanded":"false"})];
-      h.composer.closest = selector => selector === "form" ? form : null;
+      installPicker(h, h.composer);
       const sent = [];
       h.api.prepareThinkingSendForTest(h.composer);
       h.api.observeStartupForTest(async () => ({element:visibleElement(sent[0]), text:sent[0]}));
@@ -213,10 +212,7 @@ function retainedHistory(h) {
   const actual = destination(undefined, false);
   retainedHistory(actual);
   actual.composer.textContent = oldHandoff;
-  const form = visibleElement();
-  const high = visibleElement("High", { "aria-label": "Select ChatGPT model", "aria-haspopup": "menu", "aria-expanded": "false" });
-  form.querySelectorAll = () => [high];
-  actual.composer.closest = selector => selector === "form" ? form : null;
+  installPicker(actual, actual.composer);
   actual.api.prepareThinkingSendForTest(actual.composer);
   const sent = [];
   const send = visibleElement("Send");
@@ -238,10 +234,7 @@ function retainedHistory(h) {
     const h = destination(undefined, false);
     h.composer.textContent = "";
     const history = retainedHistory(h);
-    const form = visibleElement();
-    const high = visibleElement("High", {"aria-label":"Select ChatGPT model", "aria-haspopup":"menu", "aria-expanded":"false"});
-    form.querySelectorAll = () => [high];
-    h.composer.closest = selector => selector === "form" ? form : null;
+    installPicker(h, h.composer);
     let writes = 0, clicks = 0, completed = false, checks = 0;
     h.api.prepareThinkingSendForTest(h.composer, (target, text) => { writes++; target.textContent = text; return true; });
     const schedule = {id:"source-schedule", enabled:true, phase:"active", url:sourceUrl};

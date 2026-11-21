@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.11 beta 1
+
+- Automatic project handoffs select GPT-6 and verify Pro effort in the updated ChatGPT picker before sending the continuation.
+
 ## 1.21.10 beta 1
 
 - Clicking Resume Logic Mode on a completed IDLE turn sends one configured follow-up to start the next cycle. A new IDLE response parks the agent again.

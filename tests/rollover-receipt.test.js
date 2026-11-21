@@ -1,11 +1,11 @@
 /* Copyright (c) 2026 Phosphoros Research and contributors.
  * SPDX-License-Identifier: MPL-2.0 */
 "use strict";
+const { installPicker } = require("./model-picker-fixture.js");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { harness, sourceUrl } = require("./heartbeat.test.js");
 const { fixture } = require("./delivery-timeout.test.js");
-const { visibleElement } = require("./rollover.test.js");
 const schema = require("../diagnostics-schema.js");
 const project = new URL(sourceUrl).pathname.split("/")[2];
 const home = `https://chatgpt.com/g/${project}/project`;
@@ -28,10 +28,7 @@ async function run(scenario) {
     const element = role === "user" ? f.user() : f.assistant();
     return {element,text:element.textContent};
   });
-  const form = visibleElement();
-  const high = visibleElement("High",{"aria-label":"Select ChatGPT model","aria-haspopup":"menu","aria-expanded":"false"});
-  form.querySelectorAll = () => [high];
-  f.composer.closest = selector => selector === "form" ? form : null;
+  installPicker(f, f.composer);
   const click = f.send.click;
   f.send.click = () => {
     click();

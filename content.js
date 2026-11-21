@@ -167,8 +167,6 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
         hasSearchWrapper:!!wrapper, searchIdCount:ids.length,
         wrapperTurns:roles.filter(n => !roles.some(other => other !== n && other.contains(n))).length,
         singleSearchUUID:ids.length === 1 && typeof ids[0] === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(ids[0])});
-      const control = composer && findThinkingControl(composer);
-      if (control) result.highThinking = thinkingControlShowsHigh(control);
     } catch { /* Partial structure is still useful; never interrupt automation. */ }
     return ThreadlampDiagnosticSchema.snapshot({...result, ...extra});
   }
@@ -2514,70 +2512,67 @@ ${LOGIC_START_PROMPT}
     );
   }
 
-  // Use accessible controls inside this composer's form, never transcript text
-  // or a page-wide button named High. Unsupported layouts stop the rollover.
-  function thinkingControlName(element) {
-    return String(element?.getAttribute("aria-label") || element?.innerText || element?.textContent || "")
-      .replace(/\s+/g, " ").trim().toLowerCase();
+  function pickerText(element) {
+    return String(element?.innerText || element?.textContent || "").trim().toLowerCase();
   }
 
-  function thinkingTriggerName(element) {
-    const name = thinkingControlName(element);
-    const text = String(element?.innerText || element?.textContent || "")
-      .replace(/\s+/g, " ").trim().toLowerCase();
-    // User-captured ChatGPT UI: the chip says High or Thinking effort High; its
-    // accessible label says Select ChatGPT model. Do not apply this exception
-    // to menu options, other labels, or model names that merely contain High.
-    if (name === "select chatgpt model" && element?.getAttribute("aria-haspopup") === "menu"
-      && /^(?:thinking effort )?(?:low|medium|high)$/.test(text)) return text;
-    return name;
+  function isModelTrigger(element) {
+    return element.getAttribute("aria-label") === "Select ChatGPT model"
+      && element.getAttribute("aria-haspopup") === "menu";
   }
 
   function findThinkingControl(composer) {
     const scope = composer?.closest("form") || (composer && findComposerShell(composer));
-    if (!scope) return null;
-    const candidates = [...scope.querySelectorAll("button, [role='button']")].filter((element) => {
-      if (!buttonIsEnabled(element)) return false;
-      const name = thinkingTriggerName(element);
-      const popup = element.getAttribute("aria-haspopup");
-      return /^(?:thinking|reasoning)(?: (?:effort|level|time))?(?:[:,]? (?:low|medium|high))?$/.test(name)
-        || (/^(?:low|medium|high)$/.test(name) && (popup === "menu" || popup === "listbox"));
-    });
+    const candidates = [...(scope?.querySelectorAll("button, [role='button']") || [])]
+      .filter(element => buttonIsEnabled(element) && isModelTrigger(element));
     return candidates.length === 1 ? candidates[0] : null;
-  }
-
-  function thinkingControlShowsHigh(control) {
-    return /^(?:(?:thinking|reasoning)(?: (?:effort|level|time))?[:,]? )?high$/.test(thinkingTriggerName(control));
   }
 
   function visibleThinkingMenus() {
     return [...document.querySelectorAll("[role='menu'], [role='listbox']")].filter(isVisible);
   }
 
-  function thinkingSliderState(menu, control) {
-    if (!menu?.isConnected || !isVisible(menu)
-      || thinkingControlName(control) !== "select chatgpt model") return null;
-    const sliders = [...menu.querySelectorAll("[role='slider']")].filter(isVisible);
-    const powerControls = [...menu.querySelectorAll("[role='menuitem'][aria-label='Power']")].filter(buttonIsEnabled);
-    const statuses = [...menu.querySelectorAll("[role='status']")].filter(isVisible);
-    if (sliders.length !== 1 || powerControls.length !== 1 || statuses.length !== 1) return null;
-    const slider = sliders[0];
-    // Captured at both Medium and High by the user. The thumb is aria-hidden
-    // and tabindex=-1 but geometrically visible; those attributes are expected.
-    if (!buttonIsEnabled(slider) || slider.getAttribute("aria-valuemin") !== "0"
-      || slider.getAttribute("aria-valuemax") !== "2"
-      || slider.getAttribute("aria-orientation") !== "horizontal") return null;
-    const value = slider.getAttribute("aria-valuenow");
-    const status = thinkingControlName(statuses[0]);
-    if ((value === "1" && status === "medium, 2 of 3.")
-      || (value === "2" && status === "high, 3 of 3.")) return { slider, value };
-    return null;
+  function modelMenu(control) {
+    if (control?.getAttribute("aria-expanded") !== "true") return null;
+    const menus = visibleThinkingMenus();
+    if (menus.length !== 1) return null;
+    const menu = menus[0];
+    if (menu.getAttribute("role") !== "menu") return null;
+    const owner = menu.getAttribute("aria-labelledby");
+    const targets = control.getAttribute("aria-controls");
+    if (targets ? !targets.split(/\s+/).includes(menu.id) : owner && !owner.split(/\s+/).includes(control.id)) return null;
+    return menu;
   }
 
-  async function ensureHighThinking(runId, composer, expectedDraft, expectedUrl, projectSegment, timeoutMs = SEND_ENABLE_TIMEOUT_MS) {
+  function gpt6Option(menu) {
+    const models = [...(menu?.querySelectorAll("[role='menuitemradio']") || [])].filter(isVisible);
+    const targets = models.filter(option => pickerText(option) === "gpt-6");
+    if (targets.length !== 1 || !buttonIsEnabled(targets[0])) return null;
+    const target = targets[0];
+    if (target.getAttribute("aria-checked") === "true" && models.some(option =>
+      option !== target && /^gpt-/.test(pickerText(option)) && option.getAttribute("aria-checked") === "true")) return null;
+    return target;
+  }
+
+  function thinkingSliderState(menu) {
+    if (!menu || gpt6Option(menu)?.getAttribute("aria-checked") !== "true") return null;
+    const sliders = [...menu.querySelectorAll("[role='slider']")].filter(isVisible);
+    const statuses = [...menu.querySelectorAll("[role='status']")].filter(isVisible);
+    const powers = [...menu.querySelectorAll("[role='menuitem'][aria-label='Power']")].filter(buttonIsEnabled);
+    if (sliders.length !== 1 || statuses.length !== 1 || powers.length !== 1) return null;
+    const slider = sliders[0];
+    const raw = slider.getAttribute("aria-valuenow");
+    if (!buttonIsEnabled(slider) || slider.getAttribute("aria-valuemin") !== "0"
+      || slider.getAttribute("aria-valuemax") !== "1" || !/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(raw)) return null;
+    const status = pickerText(statuses[0]);
+    const level = /^(instant|pro)(?:,? \d+ of \d+\.?)?$/.exec(status)?.[1];
+    return level ? {slider, value:Number(raw), level} : null;
+  }
+
+  async function ensureHandoffModel(runId, composer, expectedDraft, expectedUrl, projectSegment, timeoutMs = SEND_ENABLE_TIMEOUT_MS) {
     const assertUnchanged = () => {
       if (window.location.href !== expectedUrl || !destinationMatchesProject(projectSegment)) {
-        throw new Error("The new chat's project changed before High thinking could be verified. The prompt was not sent.");
+        throw new Error("The new chat's project changed before GPT-6 with Pro effort could be verified. The prompt was not sent.");
       }
       const current = findComposer();
       if (!current) throw new Error("The new chat's message box became unavailable. The prompt was not sent.");
@@ -2590,100 +2585,60 @@ ${LOGIC_START_PROMPT}
     };
     if (!await waitForLogicResume(runId)) return false;
     assertUnchanged();
-    const control = findThinkingControl(composer);
-    if (!control) throw new Error("The new chat's thinking control could not be identified. High is required; the prompt was not sent.");
-    const beforeMenus = visibleThinkingMenus();
-    // An already-open menu may belong to a user action. Leave it alone.
-    if (beforeMenus.length || control.getAttribute("aria-expanded") === "true") {
-      throw new Error("Close the open menu before retrying the new chat. High thinking could not be verified.");
-    }
-    if (thinkingControlShowsHigh(control)) { recordDiagnostic("thinking_verified", {highThinking:true}); return true; }
-
-    setDetail("Selecting High thinking for the new chat…");
-    requireController();
-    control.click();
-    let menu;
-    const opened = await waitWhileCurrent(runId, () => {
-      assertUnchanged();
-      const menus = visibleThinkingMenus();
-      const controlledIds = String(control.getAttribute("aria-controls") || "").split(/\s+/);
-      const matches = menus.filter((candidate) => controlledIds.includes(candidate.id)
-        || (control.id && String(candidate.getAttribute("aria-labelledby") || "").split(/\s+/).includes(control.id)));
-      // When ARIA ownership is absent, accept only the sole newly opened menu.
-      menu = matches.length === 1 ? matches[0]
-        : (!control.getAttribute("aria-controls") && !matches.length && menus.length === 1 ? menus[0] : null);
-      return Boolean(menu);
-    }, timeoutMs);
-    if (!state.running || state.runId !== runId) return false;
-    if (!opened) throw new Error("The thinking menu did not open unambiguously. High is required; the prompt was not sent.");
-
-    const highOptions = () => [...menu.querySelectorAll("[role='menuitemradio'], [role='menuitem'], [role='option'], [role='radio']")]
-      .filter((option) => buttonIsEnabled(option) && thinkingControlName(option) === "high");
-    const options = highOptions();
-    const sliderState = options.length === 0 ? thinkingSliderState(menu, control) : null;
-    if (options.length !== 1 && !sliderState) throw new Error("The thinking menu does not have one available High option or a verified Medium/High slider. The prompt was not sent.");
-    const selected = (option) => option?.getAttribute("aria-checked") === "true" || option?.getAttribute("aria-selected") === "true";
-    assertUnchanged();
-    if (sliderState) {
-      if (sliderState.value !== "2") {
-        sliderState.slider.focus({ preventScroll: true });
-        if (!await waitForLogicResume(runId)) return false;
+    const trigger = () => findThinkingControl(composer);
+    const menu = () => modelMenu(trigger());
+    const fail = detail => { throw new Error(detail + " GPT-6 with Pro effort is required for this handoff."); };
+    const wait = async (predicate, failure) => {
+      const ready = await waitWhileCurrent(runId, () => {
         assertUnchanged();
-        const current = thinkingSliderState(menu, control);
-        if (!current || current.slider !== sliderState.slider) throw new Error("The thinking slider changed before High could be selected. The prompt was not sent.");
-        if (current.value !== "2") {
-          // End requests the maximum through the UI's keyboard handler. Never
-          // write aria-valuenow: that would fake evidence without changing effort.
-          current.slider.dispatchEvent(new KeyboardEvent("keydown", { key: "End", code: "End", bubbles: true, cancelable: true }));
-          current.slider.dispatchEvent(new KeyboardEvent("keyup", { key: "End", code: "End", bubbles: true, cancelable: true }));
-        }
-      }
-    } else if (!selected(options[0])) {
-      requireController();
-      options[0].click();
-    }
-
-    const verified = await waitWhileCurrent(runId, () => {
-      assertUnchanged();
-      if (sliderState) return thinkingSliderState(menu, control)?.value === "2";
-      if (thinkingControlShowsHigh(findThinkingControl(composer))) return true;
-      const currentOptions = menu.isConnected && isVisible(menu) ? highOptions() : [];
-      return currentOptions.length === 1 && selected(currentOptions[0]);
-    }, timeoutMs);
-    if (!state.running || state.runId !== runId) return false;
-    if (!verified) throw new Error("ChatGPT did not confirm High thinking. The prompt was not sent.");
-
-    if (menu.isConnected && isVisible(menu)) {
-      if (!await waitForLogicResume(runId)) return false;
-      assertUnchanged();
-      const menus = visibleThinkingMenus();
-      if (menus.length !== 1 || menus[0] !== menu) throw new Error("The open thinking menu changed before it could close. The prompt was not sent.");
-      // The live dropdown did not close when its trigger was clicked again.
-      // Escape reaches the menu's dismissal handler without toggling a stale
-      // trigger or clicking a model option. Do not remove/hide the DOM ourselves.
-      menu.dispatchEvent(new KeyboardEvent("keydown", {
-        key: "Escape", code: "Escape", bubbles: true, cancelable: true
-      }));
-    }
-    const menuClosed = () => {
-      assertUnchanged();
-      const currentControl = findThinkingControl(composer);
-      return Boolean(currentControl && currentControl.getAttribute("aria-expanded") !== "true"
-        && visibleThinkingMenus().length === 0);
-    };
-    // A detached old menu alone is insufficient: a replacement may still be open.
-    const closed = await waitWhileCurrent(runId, menuClosed, timeoutMs);
-    if (!state.running || state.runId !== runId) return false;
-    if (!closed) throw new Error("The thinking menu did not close. The prompt was not sent.");
-    if (sliderState) {
-      const persisted = await waitWhileCurrent(runId, () => {
-        return menuClosed() && thinkingControlShowsHigh(findThinkingControl(composer));
+        requireController();
+        return predicate();
       }, timeoutMs);
       if (!state.running || state.runId !== runId) return false;
-      if (!persisted) throw new Error("The thinking control did not retain High after closing its menu. The prompt was not sent.");
+      if (!ready) fail(failure);
+      return true;
+    };
+    const closed = () => trigger()?.getAttribute("aria-expanded") === "false" && !visibleThinkingMenus().length;
+    if (!trigger()) fail("The new chat's model control could not be identified.");
+    if (!closed()) fail("Close the open menu before retrying the new chat.");
+    setDetail("Selecting GPT-6 with Pro effort for the new chat…");
+    requireController();
+    trigger().click();
+    if (!await wait(() => gpt6Option(menu()), "The model menu did not show a unique GPT-6 option.")) return false;
+    const option = gpt6Option(menu());
+    if (!option) fail("The model menu changed.");
+    const checked = option.getAttribute("aria-checked");
+    const modelOnly = ![...menu().querySelectorAll("[role='slider']")].some(isVisible);
+    if (checked === "false" || (checked === "true" && modelOnly)) {
+      option.click();
+      // Choosing a model may dismiss the first menu or replace it in place.
+      if (!await wait(() => closed() || thinkingSliderState(menu()), "ChatGPT did not confirm the model selection.")) return false;
+      if (closed()) trigger().click();
     }
-    assertUnchanged();
-    recordDiagnostic("thinking_verified", {highThinking:true});
+
+    const effort = () => thinkingSliderState(menu());
+    if (!await wait(effort, "ChatGPT did not show the GPT-6 effort slider.")) return false;
+    const verified = () => {
+      const current = effort();
+      return current?.level === "pro" && current.value === 1;
+    };
+    if (!verified()) {
+      const slider = effort()?.slider;
+      if (!slider) fail("The effort slider changed.");
+      slider.focus({preventScroll:true});
+      if (!await waitForLogicResume(runId)) return false;
+      assertUnchanged();
+      requireController();
+      if (effort()?.slider !== slider) fail("The effort slider changed.");
+      slider.dispatchEvent(new KeyboardEvent("keydown", {key:"End", code:"End", bubbles:true, cancelable:true}));
+      slider.dispatchEvent(new KeyboardEvent("keyup", {key:"End", code:"End", bubbles:true, cancelable:true}));
+    }
+    if (!await wait(verified, "ChatGPT did not confirm Pro at maximum effort.")) return false;
+    const confirmedMenu = menu();
+    if (!confirmedMenu || !verified()) fail("The model or effort changed before the menu closed.");
+    confirmedMenu.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", code:"Escape", bubbles:true, cancelable:true}));
+    if (!await wait(() => closed() && pickerText(trigger()) === "pro", "The model menu did not close with Pro selected.")) return false;
+    recordDiagnostic("thinking_verified", {gpt6ProVerified:true});
     return true;
   }
 
@@ -4195,7 +4150,7 @@ ${LOGIC_START_PROMPT}
               || snapshotChanged(latestMessageSnapshot("assistant"), assistantBeforeStart)) {
               throw new Error("A user message appeared in the new chat before the continuation could be sent. No additional prompt was sent.");
             }
-            return ensureHighThinking(runId, composer, draft, rolloverUrl, startupFailureContext.projectSegment);
+            return ensureHandoffModel(runId, composer, draft, rolloverUrl, startupFailureContext.projectSegment);
           } : null,
           true,
           requireServerEvent,

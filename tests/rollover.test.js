@@ -68,7 +68,7 @@ function exposeContentFunctions(source) {
       setTimeoutSnapshotsForTest(reader) { latestMessageSnapshot = reader; },
       setTimeoutElementsForTest(reader) { messageElements = reader; },
       setTimeoutWriterForTest(writer) { writeToComposer = writer; },
-      ensureHighThinking,
+      ensureHandoffModel,
       findThinkingControl,
       composerDraftMatches,
       writeComposerForTest: writeToComposer,
