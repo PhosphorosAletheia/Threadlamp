@@ -4152,6 +4152,7 @@ ${LOGIC_START_PROMPT}
     try {
       let previousUser;
       let response;
+      let isResumedIdleTurn = null;
 
       if (resume) {
         previousUser = latestMessageSnapshot("user");
@@ -4161,6 +4162,15 @@ ${LOGIC_START_PROMPT}
           assistantAtResume.element
         );
 
+        if (resume === "manual" && previousUser.element && elementComesAfter(assistantAtResume.element, previousUser.element)
+          && findComposer() && !isGenerating() && !composerText(findComposer()) && parseLogicDirective(assistantAtResume.text).flag === "idle") {
+          const url = window.location.href, userAtResume = previousUser;
+          isResumedIdleTurn = () => {
+            const user = latestMessageSnapshot("user"), assistant = latestMessageSnapshot("assistant");
+            return window.location.href === url && user.element === userAtResume.element && user.text === userAtResume.text
+              && assistant.element === assistantAtResume.element && assistant.text === assistantAtResume.text;
+          };
+        }
         state.logicPhase = "monitoring";
         setDetail("Resuming Logic Mode without sending the startup prompt…");
         response = waitingForUserTurnResponse
@@ -4252,12 +4262,18 @@ ${LOGIC_START_PROMPT}
 
         const {
           directive,
-          flag,
+          flag: responseFlag,
           generatedImageFallback
         } = timeoutContinuation
           ? {directive: {flag: "continue"}, flag: "continue", generatedImageFallback: false}
           : classifyLogicResponse(response);
 
+        // Only the IDLE already visible at an explicit Resume can start a cycle.
+        // Every later IDLE and every automatic recovery retain normal sleep behavior.
+        const sameIdleTurn = isResumedIdleTurn;
+        isResumedIdleTurn = null;
+        const resumeIdle = responseFlag === "idle" && sameIdleTurn?.();
+        const flag = resumeIdle ? "continue" : responseFlag;
         if (!timeoutContinuation) publishOutputSummary(response, directive.flag);
         const restoredPhase = updateResume?.phase;
         const restoredWaitUntil = updateResume?.waitUntil;
@@ -4434,6 +4450,9 @@ ${LOGIC_START_PROMPT}
               || snapshotChanged(latestMessageSnapshot("user"), userBeforeAutomaticSend)) {
               throw new Error("The response changed before timeout continuation. No follow-up was sent.");
             }
+            return true;
+          } : resumeIdle ? () => {
+            if (!sameIdleTurn()) throw new Error("The conversation changed after Resume. Inspect the latest response before continuing.");
             return true;
           } : null, true
         );
@@ -4646,7 +4665,7 @@ ${LOGIC_START_PROMPT}
     }
 
     setDetail("Resuming Logic Mode without sending the startup prompt…");
-    void runLogicMode(state.runId, true);
+    void runLogicMode(state.runId, "manual");
     return publicStatus();
   }
 

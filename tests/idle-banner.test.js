@@ -20,7 +20,39 @@ async function idle() {
   return f;
 }
 
+async function manualResumeTests() {
+  for (const scenario of ["idle", "draft", "newer-user", "changed-before-send"]) {
+    const f = fixture(["idle"]); f.hide();
+    f.api.state.running = false;
+    f.assistant().textContent = "Cycle finished.\n[[LOGIC:IDLE]]";
+    if (scenario === "draft") f.composer.innerText = f.composer.textContent = "Unsent draft";
+    if (scenario === "changed-before-send") {
+      f.setWriter((editor, text) => {
+        editor.innerText = editor.textContent = text;
+        f.setSelector("button[data-testid='send-button']", [f.send]);
+        f.assistant().textContent = "Choose a source.\n[[LOGIC:USER_INPUT]]";
+        return true;
+      });
+    }
+    if (scenario === "newer-user") {
+      f.newUser();
+      f.onTick(() => {
+        f.assistant().rank = 5;
+        f.assistant().textContent = "New work finished.\n[[LOGIC:IDLE]]";
+      });
+    }
+    f.api.resumeLogicMode("Check due work", 5);
+    f.api.resumeLogicMode("Check due work", 5);
+    for (let i = 0; f.api.state.running && i < 150; i++) await new Promise(setImmediate);
+    assert.equal(f.api.state.running, false, scenario);
+    assert.deepEqual(f.sends, scenario === "idle" ? ["Check due work"] : [], scenario);
+    if (scenario === "idle") assert.equal(f.api.state.count, 1);
+    if (scenario === "draft") assert.equal(f.composer.textContent, "Unsent draft");
+  }
+}
+
 async function runTests() {
+  await manualResumeTests();
   let f = await idle();
   let shadow = f.api.getOverlayForTest().shadowRoot;
   assert.equal(f.api.state.running, false, "IDLE must still stop automatic messages");

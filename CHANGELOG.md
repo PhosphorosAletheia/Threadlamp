@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.10 beta 1
+
+- Clicking Resume Logic Mode on a completed IDLE turn sends one configured follow-up to start the next cycle. A new IDLE response parks the agent again.
+
 ## 1.21.9 beta 1
 
 - Unsent queued instructions survive interrupted sends. A queue item with unknown delivery stays visible for review. New-chat queue transfers use the destination claimed by the handoff.

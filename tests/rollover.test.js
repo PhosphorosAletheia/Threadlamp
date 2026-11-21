@@ -131,7 +131,7 @@ function exposeContentFunctions(source) {
         waitForAssistantResponse = async () => ({ element: null, text: "Finished.\\n[[LOGIC:IDLE]]" });
       },
       requestHomeAssistantError,
-      runLogicMode,
+      runLogicMode, resumeLogicMode,
       runLoop,
       finishLogicStop,
       failSendsForTest() {

@@ -45,6 +45,9 @@ timeouts and automatic handoffs cannot answer an input request.
 Select an agent on either dashboard to see its Logic Mode controls beside its
 status. **Start Logic Mode** sends the startup instructions. **Resume Logic
 Mode** watches the existing conversation, or unpauses a manually paused run.
+When you resume a stopped run whose latest response already ends in IDLE, one
+click sends the configured follow-up and starts the next cycle. The next IDLE
+parks the agent again. A paused or disabled heartbeat keeps its setting.
 For a fresh or stopped run, adjust the follow-up message, message limit, and
 new-chat setting in the **Run** tab.
 
