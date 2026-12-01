@@ -6,7 +6,7 @@ A Chrome extension from [Phosphoros Research](https://phosphoros-research.pages.
 Threadlamp brings follow-up controls, a prompt queue, scheduled check-ins, and a
 dashboard for your open ChatGPT conversations into one local workspace.
 
-**Version 1.23.2 beta 1.** Threadlamp uses your existing ChatGPT session and plan
+**Version 1.23.3 beta 1.** Threadlamp uses your existing ChatGPT session and plan
 allowance. No OpenAI API key is required. It is an independent project and is
 not affiliated with, endorsed by, or sponsored by OpenAI.
 
@@ -51,8 +51,8 @@ Threadlamp depends on ChatGPT's web interface and English control labels. Page
 changes can affect completion detection, sending, and conversation rollover.
 Review the conversation if delivery is uncertain.
 
-Logic Mode can create an hourly heartbeat when a saved chat first reaches IDLE
-without a schedule. Review schedules and set your timezone; the default is
+Start Logic Mode once. The first IDLE starts the heartbeat countdown on the saved
+schedule, or in one hour for a chat without a schedule. The default timezone is
 America/Chicago. Chrome and the chat tab must remain available, and computer
 sleep can delay scheduled work.
 

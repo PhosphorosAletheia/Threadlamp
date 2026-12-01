@@ -1627,10 +1627,11 @@ ${LOGIC_START_PROMPT}
   async function parkLogicCycle(runId, previousUser) {
     const idleUrl = window.location.href;
     let heartbeatDetail;
-    if (!heartbeatSchedule?.enabled) {
+    const startPermit = runOwnership?.runId === runId && runOwnership.heartbeatStartPermit;
+    if (!heartbeatSchedule?.enabled || startPermit) {
       state.logicPhase = "arming_heartbeat";
       setDetail("Work cycle complete. Preparing its heartbeat…");
-      const result = await heartbeatMessage("HB_AUTO_IDLE", { url: idleUrl, message: state.message, limit: state.limit, rolloverEnabled: state.rolloverEnabled });
+      const result = await heartbeatMessage("HB_AUTO_IDLE", { url: idleUrl, startPermit, message: state.message, limit: state.limit, rolloverEnabled: state.rolloverEnabled });
       if (!state.running || state.runId !== runId) {
         if (result?.schedule?.phase === "awaiting_idle" && window.location.href === idleUrl
           && (state.mode === "idle" || state.logicPhase === "stopping")) {
@@ -1641,6 +1642,7 @@ ${LOGIC_START_PROMPT}
       }
       if (window.location.href !== idleUrl) throw new Error("The chat changed while preparing its heartbeat. No heartbeat was armed.");
       if (result?.ok === false) throw new Error(result.error || "The automatic heartbeat could not be configured.");
+      if (startPermit) delete runOwnership.heartbeatStartPermit;
       if (result?.schedule) heartbeatSchedule = result.schedule;
       heartbeatDetail = result?.detail;
     }
@@ -3175,10 +3177,17 @@ ${LOGIC_START_PROMPT}
     stopButton.textContent = state.logicPhase === "reconnecting" ? "Stop recovery" : "Stop";
     updatePromptControls();
 
-    if (!state.paused && state.logicPhase === "waiting_external" && state.waitUntil) {
+    updateOverlayTimer(timer);
+  }
+
+  function updateOverlayTimer(timer) {
+    const sleeping = state.logicPhase === "sleeping" && heartbeatSchedule?.enabled
+      && ["sleeping", "armed"].includes(heartbeatSchedule.phase);
+    const deadline = sleeping ? heartbeatSchedule.nextRunAt : state.logicPhase === "waiting_external" && state.waitUntil;
+    if (!state.paused && Number.isFinite(deadline) && deadline > 0) {
       timer.hidden = false;
-      timer.textContent = formatCountdown(state.waitUntil - Date.now());
-      timer.setAttribute("aria-label", `${timer.textContent} until the next status check`);
+      timer.textContent = formatCountdown(deadline - Date.now());
+      timer.setAttribute("aria-label", `${timer.textContent} until the next ${sleeping ? "heartbeat" : "status check"}`);
     } else {
       timer.hidden = true;
       timer.textContent = "";
@@ -4324,6 +4333,15 @@ ${LOGIC_START_PROMPT}
     const chatTitle = currentConversationTitle() || startupFailureContext?.previousTitle || "";
 
     try {
+      if (explicitStart) {
+        const url = window.location.href;
+        const start = await heartbeatMessage("HB_LOGIC_START", { url });
+        if (!state.running || state.runId !== runId) return;
+        if (chatIdentity() !== runOwnership.identity) throw new Error("The chat changed while starting Logic Mode.");
+        if (!start?.ok) throw new Error(start?.error || "Could not check the heartbeat for this chat.");
+        runOwnership.heartbeatStartPermit = start.startPermit;
+        manualHeartbeatCycle = true;
+      }
       await dispatchPolicy.ready;
       requireLegacyDispatch();
       if (explicitStart && dispatchPolicy.permit?.enrollOnStart) {
@@ -5161,7 +5179,11 @@ ${LOGIC_START_PROMPT}
   }
   lifecycleTimers.push(window.setInterval(checkSleepingActivity, QUICK_ACTION_REFRESH_MS));
   lifecycleTimers.push(window.setInterval(updateQuickActions, QUICK_ACTION_REFRESH_MS));
-  lifecycleTimers.push(window.setInterval(() => {publishDashboardStatus();void saveUpdateCheckpoint().catch(() => {});}, 1000));
+  lifecycleTimers.push(window.setInterval(() => {
+    if (state.logicPhase === "sleeping" && overlayHost) updateOverlayTimer(overlayHost.shadowRoot.querySelector(".timer"));
+    publishDashboardStatus();
+    void saveUpdateCheckpoint().catch(() => {});
+  }, 1000));
   window.addEventListener("resize", updateQuickActions, { passive: true });
   window.addEventListener("pagehide", onPageHide);
   updateOverlay();

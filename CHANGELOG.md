@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.3 beta 1
+
+- Start Logic Mode once to start the heartbeat countdown at the first IDLE. It uses the saved schedule or an hourly default.
+
 ## 1.23.2 beta 1
 
 - After IDLE, **Start next cycle** sends the configured follow-up and the next queued instruction once.

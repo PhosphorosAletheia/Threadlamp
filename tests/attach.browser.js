@@ -66,6 +66,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const send=r=>evaluate(w.sessionId,`chrome.tabs.sendMessage(${tabId},${JSON.stringify(r)},{frameId:0})`);
     await waitFor(()=>send({type:"AT_PING"}),"content loaded");
     const idleCycle=process.argv.includes("--idle-cycle");
+    const disableDuringCycle = idleCycle && process.argv.includes("--disable-during-cycle");
     const standardStart=idleCycle || process.argv.includes("--standard-start");
     if (process.argv.includes("--automatic") || standardStart) {
       await evaluate(page, `(() => {
@@ -99,16 +100,17 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
           if (${landing} && window.sentModes.length===1) history.replaceState(null,"",${JSON.stringify(savedUrl)});
           const controls=${idleCycle} ? ["IDLE","IDLE"] : ["CONTINUE:MEDIUM","CONTINUE:HIGH","CONTINUE","CONTINUE","USER_INPUT"];
           const flag=controls[window.sentModes.length-1];
-          setTimeout(()=>turn("assistant","Fixture complete.\\n[[LOGIC:SUMMARY: Test step complete.]]\\n[[LOGIC:"+flag+"]]"),200);
+          const reply=()=>turn("assistant","Fixture complete.\\n[[LOGIC:SUMMARY: Test step complete.]]\\n[[LOGIC:"+flag+"]]");
+          if (${disableDuringCycle} && window.sentTexts.length===1) window.finishFirstTurn=reply; else setTimeout(reply,200);
         };
       })()`);
       const t=await call("Target.createTarget",{url:"chrome-extension://"+w.id+"/dashboard.html"});
       const panel=(await call("Target.attachToTarget",{targetId:t.targetId,flatten:true})).sessionId;
       const ui=expr=>evaluate(panel,expr);
       await waitFor(()=>ui("document.getElementById('adaptive-state').textContent.includes('no adaptive session')"),"initial state");
-      if (idleCycle) {
-        const heartbeat=async req=>ui("chrome.runtime.sendMessage("+JSON.stringify({...req,tabId})+")");
-        assert.equal((await heartbeat({type:"HB_SAVE",configuration:{kind:"interval",intervalMinutes:60,timeZone:"UTC",
+      const heartbeat=req=>ui("chrome.runtime.sendMessage("+JSON.stringify({...req,tabId})+")");
+      if (idleCycle && !landing) {
+        assert.equal((await heartbeat({type:"HB_SAVE",configuration:{kind:"interval",intervalMinutes:17,timeZone:"UTC",
           prompt:"Fixture heartbeat",message:"Continue",limit:10,rolloverEnabled:false}})).ok,true);
         assert.equal((await heartbeat({type:"HB_CONTROL",action:"disable"})).ok,true);
       }
@@ -136,7 +138,25 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         const started=await send({type:"START_LOGIC",message:"Continue",limit:10});
         assert.equal(started.running,true,JSON.stringify(started));
       } else await ui("document.querySelector('#adaptive-run [data-action=start_logic]').click()");
-      if (idleCycle) {
+      if (idleCycle && !disableDuringCycle) {
+        const schedule=await waitFor(async()=>{
+          const {schedule}=await heartbeat({type:"HB_GET"});
+          return schedule?.phase==="sleeping" && schedule.nextRunAt && schedule;
+        },"heartbeat scheduled by first IDLE");
+        assert.equal(schedule.intervalMinutes,landing ? 60 : 17);
+        const remaining=schedule.nextRunAt-Date.now();
+        assert.ok(remaining > (schedule.intervalMinutes-1)*60000 && remaining <= schedule.intervalMinutes*60000);
+        const timer="document.getElementById('chatgpt-continue-loop-status').shadowRoot.querySelector('.timer')";
+        const first=await waitFor(()=>evaluate(page,`!${timer}.hidden && ${timer}.textContent`),"visible heartbeat countdown");
+        await waitFor(()=>evaluate(page,`!${timer}.hidden && ${timer}.textContent !== ${JSON.stringify(first)}`),"heartbeat countdown ticking");
+        assert.equal(await evaluate(page,"window.sentTexts.length"),1);
+        assert.match(await evaluate(page,"window.sentTexts[0]"),/Start Logic Mode/);
+        console.log("First IDLE started the "+schedule.intervalMinutes+"-minute heartbeat countdown with one startup send.");return;
+      }
+      if (disableDuringCycle) {
+        await waitFor(()=>evaluate(page,"!!window.finishFirstTurn"),"startup sent");
+        assert.equal((await heartbeat({type:"HB_CONTROL",action:"disable"})).ok,true);
+        await evaluate(page,"window.finishFirstTurn()");
         const parked=()=>waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.capabilities.next_cycle && s;},"parked on IDLE");
         const initial=await parked();
         assert.equal(initial.count,0);assert.equal(initial.error,false);

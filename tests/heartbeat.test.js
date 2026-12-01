@@ -156,6 +156,28 @@ async function schedulerTests() {
   assert.equal(h.record().enabled, false);
   assert.ok(h.messages.every(message => message.id === 17));
 }
+async function explicitStartHeartbeatTests() {
+  for (const initial of ["pause", "disable"]) {
+    for (const control of [null, "pause", "disable"]) {
+      const h = await harness();
+      const sender = { id: "test-extension", frameId: 0, tab: h.tabs.get(17) };
+      const chat = (type, extra) => h.dispatch({ type, instanceId: "page-A", url: sourceUrl, ...extra }, sender);
+      const change = action => h.dispatch({ type: "HB_CONTROL", tabId: 17, action });
+      await h.dispatch({ type: "HB_SAVE", tabId: 17, configuration: { ...definition, intervalMinutes: 17 } });
+      await change(initial);
+      const {startPermit} = await chat("HB_LOGIC_START");
+      assert.ok(startPermit);
+      assert.equal(h.alarms.size, 0);
+      if (control) await change(control);
+      const idle = await chat("HB_AUTO_IDLE", { startPermit });
+      assert.equal(idle.schedule.phase, control ? (control === "pause" ? "paused" : "disabled") : "awaiting_idle");
+      assert.equal(h.alarms.size, 0);
+      await chat("HB_STATE", {scheduleId: idle.schedule.id, phase: "sleeping"});
+      assert.equal(h.alarms.size, control ? 0 : 1);
+      if (!control) assert.equal(h.record().nextRunAt, h.context.Date.now() + 17 * 60000);
+    }
+  }
+}
 async function endToEndCycleTest() {
   const h = await harness();
   const page = contentHarness();
@@ -274,4 +296,4 @@ async function temporaryRolloverUrlTests() {
   assert.equal(h.record(), undefined);
 }
 module.exports = { harness, sourceUrl, popup, definition };
-if (require.main === module) (async () => { await clockTests(); await schedulerTests(); await restartAndRolloverTests(); await temporaryRolloverUrlTests(); await endToEndCycleTest(); console.log("heartbeat scheduler tests passed"); })().catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) (async () => { await clockTests(); await schedulerTests(); await explicitStartHeartbeatTests(); await restartAndRolloverTests(); await temporaryRolloverUrlTests(); await endToEndCycleTest(); console.log("heartbeat scheduler tests passed"); })().catch(error => { console.error(error); process.exitCode = 1; });

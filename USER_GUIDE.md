@@ -169,8 +169,10 @@ to delete all saved agent metadata, schedules, or credentials.
 
 Choose an interval or specific times/days, timezone, heartbeat prompt and cycle
 limit. The current default timezone is **America/Chicago**; change it to your own.
-When a saved chat reaches IDLE with no schedule, Logic Mode may create a 60-minute
-heartbeat automatically. Explicitly paused, disabled or blocked schedules remain so.
+Click **Start Logic Mode** once. When the first reply ends in IDLE, the banner counts
+down to the next heartbeat on the saved schedule, or in 60 minutes for a chat
+without a schedule. Start also reuses a previously paused or disabled schedule.
+Pausing or disabling the schedule after Start cancels the countdown.
 
 Chrome and the chat tab must remain available. Alarms can run late and cannot wake
 a sleeping computer. Busy cycles skip overlapping wakeups. Missing or ambiguous

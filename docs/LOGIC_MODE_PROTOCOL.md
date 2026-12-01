@@ -1,6 +1,6 @@
 # Logic Mode protocol
 
-Threadlamp 1.23.2 beta 1 uses the adaptive-v1 protocol for new Logic Mode starts by default. In these chats, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. Automatic Logic Mode verifies the visible effort before sending. Owner-assisted sessions keep manual submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
+Threadlamp 1.23.3 beta 1 uses the adaptive-v1 protocol for new Logic Mode starts by default. In these chats, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. Automatic Logic Mode verifies the visible effort before sending. Owner-assisted sessions keep manual submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
 
 ## Activation and response format
 
@@ -39,9 +39,9 @@ additional authority or answer a pending approval request.
 
 ## Cycles and queued instructions
 
-Heartbeats start new cycles with new follow-up counters. IDLE can create an hourly
-schedule for a saved chat with no schedule; explicitly paused, disabled, or blocked
-schedules remain off. Chrome must remain available for scheduled work.
+Heartbeats start new cycles with new follow-up counters. An explicit Start arms the saved chat’s heartbeat when the cycle reaches IDLE.
+A saved schedule supplies the cadence, with an hourly default for new schedules.
+Pausing or disabling the schedule after Start takes precedence. Blocked schedules require review. Chrome must remain available for scheduled work.
 
 Queued text appears under “Additional instructions from the user for this round:”
 in the next eligible automatic message. It applies to that turn and is consumed
