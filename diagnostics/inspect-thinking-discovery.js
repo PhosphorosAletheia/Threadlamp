@@ -128,6 +128,22 @@
   }
 
 
+  // The five-position picker reports fractional values during animation.
+  // This describes a single sample from the current composer's menu.
+  function adaptiveEffortSample(menu) {
+    const sliders = [...menu.querySelectorAll("[role='slider']")].filter(isVisible);
+    const statuses = [...menu.querySelectorAll("[role='status']")].filter(isVisible);
+    if (sliders.length !== 1 || statuses.length !== 1) return null;
+    const slider = sliders[0];
+    if (!buttonIsEnabled(slider) || slider.getAttribute("aria-valuemin") !== "0"
+      || slider.getAttribute("aria-valuemax") !== "4") return null;
+    const position = slider.getAttribute("aria-valuenow");
+    const labels = ["instant", "medium", "high", "extra high"];
+    const index = labels.findIndex((name, i) => pickerText(statuses[0]) === name + ", " + (i + 1) + " of 5.");
+    if (index < 0 || !/^[0-4](?:\.0+)?$/.test(position) || Number(position) !== index) return null;
+    return index === 3 ? "ABOVE_CEILING" : labels[index].toUpperCase();
+  }
+
   const controlsSelector = "button, [role='button'], [role='combobox'], [aria-haspopup], summary, select";
   const transcriptSelector = "[data-message-author-role], [data-conversation-role], [data-user-message-bubble], [data-turn], [data-testid^='conversation-turn'], [data-testid='assistant-turn'], [data-testid='user-turn']";
   const all = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -236,6 +252,7 @@
         linkedToSelectedTrigger: Boolean(selected && (
           (menu.id && String(selected.getAttribute("aria-controls") || "").split(/\s+/).includes(menu.id))
           || (selected.id && String(menu.getAttribute("aria-labelledby") || "").split(/\s+/).includes(selected.id)))),
+        adaptiveEffortAtDetent: modelMenu(selected) === menu ? adaptiveEffortSample(menu) : null,
         recognizedSliderValue: modelMenu(selected) === menu ? thinkingSliderState(menu)?.value ?? null : null,
         items: all("[role='menuitemradio'], [role='menuitem'], [role='option'], [role='radio'], [role='slider'], [role='status'], input[type='range'], button", menu)
           .filter(safe).slice(0, 40).map(node => describe(node, scope, selected))

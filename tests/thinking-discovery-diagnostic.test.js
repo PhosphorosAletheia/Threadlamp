@@ -30,13 +30,13 @@ function element(text = "", attrs = {}) {
     focus() { throw new Error("Diagnostic must not focus"); }
   };
 }
-function inspect({ draftText = null, bannerText = "", text = "Pro", duplicate = false, unsupported = false, outside = false, hidden = false, disabled = false, navigate = false, late = false } = {}) {
+function inspect({ effortMenu = null, draftText = null, bannerText = "", text = "Pro", duplicate = false, unsupported = false, outside = false, hidden = false, disabled = false, navigate = false, late = false } = {}) {
   const draft = draftText ?? "PRIVATE DRAFT MUST NEVER BE PRINTED";
   const transcript = "PRIVATE TRANSCRIPT High";
   const composer = element(draft); composer.tagName = "DIV";
   const form = element(); form.tagName = "FORM";
   composer.closest = selector => selector === "form" ? form : null;
-  const control = element(unsupported ? "Extended" : text, { "aria-label": unsupported ? "Other control" : "Select ChatGPT model", "aria-haspopup": "menu" });
+  const control = element(unsupported ? "Extended" : text, { "aria-label": unsupported ? "Other control" : "Select ChatGPT model", "aria-haspopup": "menu", "aria-expanded": String(!!effortMenu), "aria-controls": "effort-menu" });
   control.hidden = hidden; control.disabled = disabled;
   const second = element("GPT-6", { "aria-label": "Select ChatGPT model", "aria-haspopup": "menu" });
   const privateButton = element(transcript, { "aria-haspopup": "menu" });
@@ -60,6 +60,7 @@ function inspect({ draftText = null, bannerText = "", text = "Pro", duplicate = 
       },
       querySelectorAll(selector) {
         if (selector === "#prompt-textarea") return [composer];
+        if (selector === "[role='menu'], [role='listbox']" && effortMenu) return [effortMenu];
         if (selector.startsWith("button, [role='button'],")) return [control, second, privateButton];
         return [];
       }
@@ -112,3 +113,22 @@ report = inspect({ navigate: true });
 assert.equal(report.pageUnchanged, false);
 assert.equal(report.delayed, null);
 console.log("thinking discovery diagnostic: selector parity, ambiguity, delayed controls, navigation and redaction passed");
+
+function observedEffort(label, value, id = "effort-menu") {
+  const effortMenu=element("",{id,role:"menu"});
+  const slider=element("",{"aria-valuemin":"0","aria-valuemax":"4","aria-valuenow":value});
+  effortMenu.querySelectorAll = selector => {
+    if (selector === "[role='status']") return [element(label)];
+    if (selector === "[role='slider']") return [slider];
+    return [];
+  };
+  return inspect({effortMenu}).initial.menus[0].adaptiveEffortAtDetent;
+}
+for (const [label,value,expected] of [
+  ["Instant, 1 of 5.","0","INSTANT"], ["Medium, 2 of 5.","1","MEDIUM"],
+  ["High, 3 of 5.","2","HIGH"], ["Extra High, 4 of 5.","3","ABOVE_CEILING"],
+  ["High, 3 of 5.","2.1764705882352944",null], ["High, 3 of 5.","1.7254901960784315",null],
+  ["Extra High, 4 of 5.","2.627450980392157",null], ["Medium, 2 of 5.","0.9803921568627451",null],
+  ["High, 3 of 5.","1",null], ["High, 2 of 5.","2",null], ["Unknown, 5 of 5.","4",null]
+]) assert.equal(observedEffort(label,value),expected);
+assert.equal(observedEffort("High, 3 of 5.","2","another-menu"),null);
