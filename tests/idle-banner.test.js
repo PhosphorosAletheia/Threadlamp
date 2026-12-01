@@ -8,10 +8,11 @@ const assert = require("node:assert/strict");
 const { fixture } = require("./delivery-timeout.test.js");
 const { visibleElement } = require("./rollover.test.js");
 
-async function idle() {
+async function idle(schedule) {
   const f = fixture(["idle"]);
   f.hide();
   f.assistant().textContent = "Cycle finished.\n[[LOGIC:IDLE]]";
+  if (schedule) f.api.configureHeartbeat(schedule);
   f.api.updateOverlay();
   const original = f.api.getOverlayForTest();
   original.shadowRoot.querySelector(".prompt-input").value = "Unfinished banner draft";
@@ -53,6 +54,12 @@ async function manualResumeTests() {
 
 async function runTests() {
   await manualResumeTests();
+  const paused = await idle({id:"scheduled-chat",url:"https://chatgpt.com/c/timeout-chat",enabled:true,phase:"paused"});
+  assert.equal(paused.api.state.logicPhase, "idle");
+  assert.equal(paused.api.state.running, false);
+  assert.match(paused.api.state.detail, /Heartbeat is paused/);
+  assert.deepEqual(paused.sends, []);
+  assert.ok(!paused.requests.some(r => r.type==="HB_STATE" && ["sleeping","blocked"].includes(r.phase)));
   let f = await idle();
   let shadow = f.api.getOverlayForTest().shadowRoot;
   assert.equal(f.api.state.running, false, "IDLE must still stop automatic messages");
@@ -71,11 +78,11 @@ async function runTests() {
   shadow.querySelector(".pause").handlers.click();
   for (let i = 0; f.api.state.running && i < 100; i++) await new Promise(setImmediate);
   assert.equal(f.api.state.running, false);
-  assert.equal(f.sends.length, 1, "explicit Start next cycle sends one startup");
-  assert.match(f.sends[0], /Logic Mode/);
-  assert.match(f.sends[0], /Additional instructions from the user for this round:\nUse this in the next cycle\./);
+  assert.deepEqual(f.sends, [
+    "Configured followup\n\nAdditional instructions from the user for this round:\nUse this in the next cycle."
+  ], "Start next cycle sends exactly one configured follow-up with the queued instruction");
   assert.equal(f.api.getQueuedPromptForTest(), null);
-  assert.equal(f.api.state.count, 0, "fresh cycle retains normal startup accounting");
+  assert.equal(f.api.state.count, 1, "the follow-up counts toward the new cycle limit");
   assert.ok(f.api.getOverlayForTest());
 
   f = await idle();

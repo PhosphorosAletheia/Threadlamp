@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.2 beta 1
+
+- After IDLE, **Start next cycle** sends the configured follow-up and the next queued instruction once.
+
 ## 1.23.1 beta 1
 
 - Start Logic Mode now sets up automatic reasoning for the selected chat and includes the permitted effort tags in its first message. A chat with automatic reasoning explicitly turned off keeps its classic prompt.

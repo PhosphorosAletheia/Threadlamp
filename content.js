@@ -1487,7 +1487,7 @@ ${LOGIC_START_PROMPT}
   function syncHeartbeat() {
     if (!controllerLive() || assisted()) return;
     if (serverSetup) return;
-    if (!heartbeatSchedule?.enabled) return;
+    if (!heartbeatSchedule?.enabled || (isIdleLogicCycle() && ["paused", "blocked"].includes(heartbeatSchedule.phase))) return;
     const phase = !state.running || state.error || state.logicPhase === "waiting_user" || state.logicPhase === "stopping"
       ? "blocked" : state.paused ? "paused" : state.logicPhase === "sleeping" ? "sleeping" : "active";
     const fingerprint = `${state.runId}|${phase}|${manualHeartbeatCycle}|${window.location.pathname}|${currentConversationTitle()}|${["blocked", "paused"].includes(phase) ? state.detail : ""}`;
@@ -1626,6 +1626,7 @@ ${LOGIC_START_PROMPT}
 
   async function parkLogicCycle(runId, previousUser) {
     const idleUrl = window.location.href;
+    let heartbeatDetail;
     if (!heartbeatSchedule?.enabled) {
       state.logicPhase = "arming_heartbeat";
       setDetail("Work cycle complete. Preparing its heartbeat…");
@@ -1641,12 +1642,15 @@ ${LOGIC_START_PROMPT}
       if (window.location.href !== idleUrl) throw new Error("The chat changed while preparing its heartbeat. No heartbeat was armed.");
       if (result?.ok === false) throw new Error(result.error || "The automatic heartbeat could not be configured.");
       if (result?.schedule) heartbeatSchedule = result.schedule;
-      if (!heartbeatSchedule?.enabled || ["paused", "blocked", "disabled"].includes(heartbeatSchedule.phase)) {
-        state.running = false; state.logicPhase = "idle";
-        idleLogicUrl = idleUrl;
-        setDetail(result?.detail || "Work cycle complete. Heartbeat is disabled or paused. Start the next cycle when you are ready.");
-        return;
-      }
+      heartbeatDetail = result?.detail;
+    }
+    if (!heartbeatSchedule?.enabled || ["paused", "blocked", "disabled"].includes(heartbeatSchedule.phase)) {
+      state.running = false; state.logicPhase = "idle";
+      idleLogicUrl = idleUrl;
+      const detail = heartbeatSchedule?.phase === "blocked" ? heartbeatSchedule.detail
+        : heartbeatSchedule?.phase === "paused" ? "Heartbeat is paused." : "No heartbeat is scheduled.";
+      setDetail(heartbeatDetail || `Work cycle complete. ${detail || "No heartbeat is scheduled."}`);
+      return;
     }
     if (!state.running || state.runId !== runId || window.location.href !== idleUrl) return;
     manualHeartbeatCycle = false;
@@ -2990,7 +2994,7 @@ ${LOGIC_START_PROMPT}
       setDetail("Clear or send your draft and wait for ChatGPT to finish before starting the next cycle.");
       return;
     }
-    return startLogicMode(state.message, state.limit, state.rolloverEnabled);
+    return resumeLogicMode(state.message, state.limit, state.rolloverEnabled);
   }
 
   function createOverlay() {

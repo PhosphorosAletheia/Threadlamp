@@ -57,9 +57,9 @@
     if (agent.logicPhase === "waiting_external") return "Waiting on operation";
     if (agent.mode === "setup") return "Server setup";
     if (agent.running) return agent.mode === "loop" ? "Loop running" : "Logic running";
-    return "Stopped / idle";
+    return agent.mode === "logic" && agent.logicPhase === "idle" ? "Idle" : "Stopped";
   }
-  function badge(agent) { return !agent.online ? "offline" : agent.error ? "error" : agent.paused ? "paused" : agent.logicPhase === "waiting_user" ? "waiting" : agent.logicPhase === "sleeping" ? "sleeping" : agent.logicPhase === "waiting_external" ? "external-wait" : agent.running ? "running" : "stopped"; }
+  function badge(agent) { return !agent.online ? "offline" : agent.error ? "error" : agent.paused ? "paused" : agent.logicPhase === "waiting_user" ? "waiting" : (agent.logicPhase === "sleeping" || !agent.running && agent.mode === "logic" && agent.logicPhase === "idle") ? "sleeping" : agent.logicPhase === "waiting_external" ? "external-wait" : agent.running ? "running" : "stopped"; }
   function matches(agent) {
     if ($("hide-unavailable").checked && !agent.online) return false;
     const query = $("search").value.toLowerCase();

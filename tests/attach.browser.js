@@ -65,7 +65,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const tabId=await waitFor(()=>evaluate(w.sessionId,`chrome.tabs.query({url:${JSON.stringify(url)}}).then(t=>t[0]?.id)`),"fixture tab");
     const send=r=>evaluate(w.sessionId,`chrome.tabs.sendMessage(${tabId},${JSON.stringify(r)},{frameId:0})`);
     await waitFor(()=>send({type:"AT_PING"}),"content loaded");
-    const standardStart=process.argv.includes("--standard-start");
+    const idleCycle=process.argv.includes("--idle-cycle");
+    const standardStart=idleCycle || process.argv.includes("--standard-start");
     if (process.argv.includes("--automatic") || standardStart) {
       await evaluate(page, `(() => {
         document.querySelector('[data-testid=stop-button]').remove();
@@ -96,7 +97,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         const turn=(role,text)=>{const a=document.createElement("article");a.setAttribute("data-message-author-role",role);a.setAttribute("data-message-id",crypto.randomUUID());a.textContent=text;form.before(a)};
         send.type="button";send.onclick=()=>{window.sentModes.push(index);window.sentTexts.push(composer.value);turn("user",composer.value);composer.value="";
           if (${landing} && window.sentModes.length===1) history.replaceState(null,"",${JSON.stringify(savedUrl)});
-          const controls=["CONTINUE:MEDIUM","CONTINUE:HIGH","CONTINUE","CONTINUE","USER_INPUT"];
+          const controls=${idleCycle} ? ["IDLE","IDLE"] : ["CONTINUE:MEDIUM","CONTINUE:HIGH","CONTINUE","CONTINUE","USER_INPUT"];
           const flag=controls[window.sentModes.length-1];
           setTimeout(()=>turn("assistant","Fixture complete.\\n[[LOGIC:SUMMARY: Test step complete.]]\\n[[LOGIC:"+flag+"]]"),200);
         };
@@ -105,6 +106,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       const panel=(await call("Target.attachToTarget",{targetId:t.targetId,flatten:true})).sessionId;
       const ui=expr=>evaluate(panel,expr);
       await waitFor(()=>ui("document.getElementById('adaptive-state').textContent.includes('no adaptive session')"),"initial state");
+      if (idleCycle) {
+        const heartbeat=async req=>ui("chrome.runtime.sendMessage("+JSON.stringify({...req,tabId})+")");
+        assert.equal((await heartbeat({type:"HB_SAVE",configuration:{kind:"interval",intervalMinutes:60,timeZone:"UTC",
+          prompt:"Fixture heartbeat",message:"Continue",limit:10,rolloverEnabled:false}})).ok,true);
+        assert.equal((await heartbeat({type:"HB_CONTROL",action:"disable"})).ok,true);
+      }
       if (!standardStart) {
         await ui("document.querySelector('#tab-adaptive').click();document.querySelector('#adaptive-enabled').click();document.querySelector('[data-adaptive=settings]').click()");
         await waitFor(()=>ui("!document.querySelector('[data-adaptive=automatic]').hidden && !document.querySelector('[data-adaptive=automatic]').disabled"),"automatic enrollment available");
@@ -129,6 +136,22 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         const started=await send({type:"START_LOGIC",message:"Continue",limit:10});
         assert.equal(started.running,true,JSON.stringify(started));
       } else await ui("document.querySelector('#adaptive-run [data-action=start_logic]').click()");
+      if (idleCycle) {
+        const parked=()=>waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.capabilities.next_cycle && s;},"parked on IDLE");
+        const initial=await parked();
+        assert.equal(initial.count,0);assert.equal(initial.error,false);
+        await sleep(1600);
+        assert.equal(await evaluate(page,"window.sentTexts.length"),1,"first IDLE waits without sending");
+        assert.match(await evaluate(page,"window.sentTexts[0]"),/Start Logic Mode/);
+        await evaluate(page,"document.getElementById('chatgpt-continue-loop-status').shadowRoot.querySelector('.pause').click()");
+        await waitFor(()=>evaluate(page,"window.sentTexts.length===2"),"one requested follow-up");
+        assert.equal((await parked()).count,1);
+        const next=await evaluate(page,"window.sentTexts[1]");
+        assert.match(next,/^Continue\s/);assert.doesNotMatch(next,/Start Logic Mode/);
+        assert.match(next,/Picker-confirmed selection: INSTANT/);
+        await sleep(1600);assert.equal(await evaluate(page,"window.sentTexts.length"),2);
+        console.log("First IDLE parked. Start next cycle sent one follow-up. Second IDLE parked.");return;
+      }
       if (fault) {
         const status=await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.error && s;}, "picker held "+fault);
         assert.match(status.detail,fault==="unconfirmed" ? /did not confirm/ : /response.*changed/);
