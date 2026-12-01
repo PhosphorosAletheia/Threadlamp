@@ -203,7 +203,26 @@
       return { ok: true };
     }
     if (!isTrustedExtensionPage(sender)) throw new Error("Only an extension page can access the dashboard.");
-    if (request.type === "DB_LIST") return list();
+    if (["DB_ADAPTIVE","DB_ADAPTIVE_BACKUP"].includes(request.type)) {
+      if (sender.url !== chrome.runtime.getURL("dashboard.html")) throw new Error("Use the local extension dashboard.");
+      if (request.type === "DB_ADAPTIVE_BACKUP") return {ok:true, snapshot:await AdaptiveWorker.backup()};
+      return AdaptiveWorker.change(request, async target => {
+        const snapshot=await verifyTarget(target);
+        return {...snapshot,heartbeat:await HeartbeatScheduler.observation(target.url)};
+      });
+    }
+    if (request.type === "DB_LIST") {
+      const result = await list();
+      if (globalThis.AdaptiveWorker) {
+        try {
+          result.adaptive = await AdaptiveWorker.read();
+          for (const a of result.agents) {
+            try { a.adaptiveKey=AdaptiveQueue.identity(a.url,a.tabId).key; } catch { /* Unsupported chat route. */ }
+          }
+        } catch {result.adaptive={error:"Adaptive storage needs review. Pending work is held."};}
+      }
+      return result;
+    }
     if (request.type === "DB_INSPECT") return inspect(request.target, sender);
     if (request.type === "DB_COMMAND") return command(request, sender);
     if (request.type === "DB_DISMISS") return history(data => {

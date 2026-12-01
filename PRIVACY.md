@@ -1,7 +1,7 @@
 # Threadlamp privacy notice
 
 Publisher: [Phosphoros Research](https://phosphoros-research.pages.dev/).
-Applies to Threadlamp 1.21.12 beta 1. Updated November 21, 2026.
+Applies to Threadlamp 1.22.0 beta 1. Updated December 1, 2026.
 
 ## Data handled
 
@@ -126,3 +126,7 @@ browser disconnection; clear it through the dashboard while connected or delete
 that file locally. Downloaded reports remain wherever you save them. Anyone who
 can read a report can see the timing and technical state of your automation, even
 though the conversation text and raw identifiers are omitted.
+
+## Adaptive reasoning records
+
+The feature stores local conversation references, mode observations, counters, pending delivery records, bounded decision history and the latest SUMMARY and BRIEF. Pasted responses are parsed locally. The authenticated LAN dashboard can display reasoning status and the saved summaries. Adaptive input, prepared messages and quota observations are outside the OpenRouter rewrite workflow. A local recovery export encrypts the saved ledger, queued instructions and schedules with your passphrase.

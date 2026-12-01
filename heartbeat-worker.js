@@ -127,6 +127,13 @@
     } catch (error) { await block(records, record, error.message); return { ok: false, error: error.message }; }
     record.tabId = tab.id;
     const scheduledFor = manual ? Date.now() : record.nextRunAt;
+    if (globalThis.AdaptiveWorker && await AdaptiveWorker.scheduled(record, scheduledFor)) {
+      record.lastSlot = manual ? record.lastSlot : Heartbeat.slotKey(record, scheduledFor);
+      record.nextRunAt = Heartbeat.nextRun(record, Date.now(), record.lastSlot);
+      record.detail = "Owner-assisted Logic Mode. Review the Reasoning panel for the next eligible cycle.";
+      await save(records); await alarm(record); await push(record);
+      return {ok:true,schedule:publicRecord(record)};
+    }
     const previousPhase = record.phase;
     const attemptId = crypto.randomUUID();
     record.phase = "dispatching";
@@ -330,7 +337,45 @@
       else await alarm(record);
     }
   }
-  globalThis.HeartbeatScheduler = { transfer, dashboard: (request, sender) => serial(async () => {
+  // Called under the scheduler lock, before the adaptive ledger and queue commit.
+  // The caller persists this patch in that same write and refreshes the alarm afterward.
+  async function adaptiveSchedule(op, session, target, previousKey) {
+    const idle = op === "output" && session.phase === "idle";
+    if (!idle && op !== "bind" && op !== "rollover") return null;
+    const records = await read(), entries = Object.values(records);
+    const url = Heartbeat.canonicalUrl(target.url);
+    const destination = url && entries.find(r => Heartbeat.sameChat(r.url,url));
+    let record;
+    if (idle) {
+      if (!url) return null;
+      record=destination;
+      if (record && (!record.enabled || ["blocked","paused","disabled"].includes(record.phase))) return null;
+      if (!record) {
+        const config=Heartbeat.normalize({kind:"interval",intervalMinutes:60,prompt:Heartbeat.DEFAULT_PROMPT,
+          message:session.message,limit:session.limit,rolloverEnabled:false});
+        record={...config,id:crypto.randomUUID(),enabled:true,automatic:true,initialCycle:false,lastSlot:"",url};
+        records[record.id]=record;
+      }
+      record.nextRunAt=!record.suspendUntilIdle && record.nextRunAt>Date.now() ? record.nextRunAt : Heartbeat.nextRun(record);
+      record.suspendUntilIdle=false;record.phase="sleeping";record.detail="Waiting for the next owner-assisted cycle.";
+      session.due=record.nextRunAt;
+    } else {
+      record=op==="rollover" ? entries.find(r=>Heartbeat.sameChat(r.url,session.sourceUrl)) :
+        entries.find(r=>r.pendingAdaptiveKey===previousKey);
+      if (!record) return null;
+      if (destination && destination!==record) throw Error("The destination already has its own heartbeat. Review the schedules before transferring.");
+      if (record.phase==="dispatching") throw Error("Reconcile the outstanding source heartbeat before transferring.");
+      if (url) {record.url=url;delete record.pendingAdaptiveKey;}
+      else record.pendingAdaptiveKey=session.key;
+      record.pendingDestination=false;
+      if (record.enabled && !["paused","disabled","blocked"].includes(record.phase)) {
+        record.suspendUntilIdle=true;record.phase="awaiting_idle";record.nextRunAt=null;
+      }
+    }
+    record.tabId=target.tabId;record.instanceId=target.instanceId;
+    return {storage:{[KEY]:records},refresh:()=>alarm(record)};
+  }
+  globalThis.HeartbeatScheduler = { coordinateAdaptive:serial, adaptiveSchedule, observation:async url=>Object.values(await read()).find(r=>Heartbeat.sameChat(r.url,url)) || null, transfer, dashboard: (request, sender) => serial(async () => {
     await DashboardWorker.verifyTarget(request.target);
     return handle(request, sender);
   }) };

@@ -55,7 +55,8 @@ def check():
             elif path.is_symlink():
                 actual.add(path.relative_to(ROOT).as_posix())
                 dirs.remove(name)
-        actual.update((parent / name).relative_to(ROOT).as_posix() for name in files)
+        actual.update((parent / name).relative_to(ROOT).as_posix() for name in files
+                      if not (parent == ROOT and name == ".git"))
     assert actual == expected, f'Inventory mismatch: extra={sorted(actual-expected)} missing={sorted(expected-actual)}'
     manifest = json.loads((ROOT / 'manifest.json').read_text())
     assert manifest['manifest_version'] == 3

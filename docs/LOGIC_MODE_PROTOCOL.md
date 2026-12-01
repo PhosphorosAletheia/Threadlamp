@@ -1,8 +1,6 @@
 # Logic Mode protocol
 
-This reference describes the assistant response markers used by Threadlamp
-1.16.0 beta 1. Selecting **Start logic** sends the operating instructions to the
-conversation automatically. No separate setup prompt or framework file is required.
+Threadlamp 1.22.0 beta 1 supports the classic controls below and the optional adaptive-v1 protocol. In an enrolled chat, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. The local Reasoning dashboard prepares each adaptive message for owner submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
 
 ## Activation and response format
 

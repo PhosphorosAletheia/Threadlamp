@@ -169,3 +169,7 @@ public web file. Older extensions without diagnostics are not polled for reports
 Use **Settings → Diagnostics** in either dashboard to download a report, disable
 recording, or clear it. This does not send messages or restart agents. See the
 [user guide](USER_GUIDE.md#diagnostics-and-error-reports) for retention and privacy.
+
+## Adaptive reasoning
+
+The authenticated dashboard can display the selected and requested levels, holds and recent decisions. Open the local extension dashboard to change adaptive settings, export recovery data or prepare a message. [Adaptive Logic Mode guide](docs/ADAPTIVE_REASONING.md)

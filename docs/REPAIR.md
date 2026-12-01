@@ -72,3 +72,9 @@ push does not mean the new version is running in Chrome.
 An active Logic run can still use its built-in, bounded connection-error recovery.
 That operational recovery is separate from software repair. Neither workflow
 should click ChatGPT's Retry button or replay a prompt whose delivery is uncertain.
+
+## Adaptive submission held
+
+Check the affected conversation in the local Reasoning panel. Record the phase, requested and confirmed modes, and last decision time. Use the observed delivery outcome to reconcile a reserved queue entry. Keep drafts, full replies and recovery exports private. [Adaptive recovery](ADAPTIVE_REASONING.md)
+
+With diagnostics enabled, the exported report includes adaptive session, uncertain delivery, protocol error and failed confirmation counts. It also reports whether the ledger could be read. This section contains no conversation identifiers or message text.

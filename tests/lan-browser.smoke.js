@@ -25,7 +25,7 @@ async function port(){const s=net.createServer();s.listen(0,"127.0.0.1");await o
       if(r.type==="DG_CLEAR")diagnosticCleared=true;
       if(["DG_GET","DG_SET","DG_CLEAR"].includes(r.type))response={ok:true,enabled:diagnosticEnabled,eventCount:diagnosticCleared?0:4,incidentCount:diagnosticCleared?0:1};
       if(r.type==="DG_EXPORT")response={ok:true,report:{schema:1,enabled:diagnosticEnabled,events:[],incidents:[]}};
-      if(r.type==="DB_LIST")response={ok:true,agents:[agent,{...agent,tabId:18,instanceId:"other-invented-agent",title:"Other Project",url:"https://chatgpt.com/c/other-example"}],events:[],version:"1.13.0"};
+      if(r.type==="DB_LIST")response={ok:true,agents:[agent,{...agent,tabId:18,instanceId:"other-invented-agent",title:"Other Project",url:"https://chatgpt.com/c/other-example"}],events:[],version:"1.22.0",adaptive:{revision:0,enabled:false,resource:"normal",available:["INSTANT"],sessions:[],quota:null}};
       if(r.type==="DB_INSPECT")response={ok:true,schedule:null,connection:serverConnection,defaultPrompt:"Check scheduled work."};
       if(r.type==="HA_GET_SETTINGS")response={enabled:false,approvalMessage:"Approved",connection:{phase:"disconnected"}};
       if(r.type==="ALERT_GET_SETTINGS")response={soundEnabled:true};
@@ -64,6 +64,10 @@ async function port(){const s=net.createServer();s.listen(0,"127.0.0.1");await o
     assert.equal(await evaluate('window.installCalls'),1,"dismissed prompt cannot be reused");
     await evaluate(`document.getElementById("access-key").value=${JSON.stringify(password)};document.getElementById("login-form").requestSubmit()`);
     await waitFor('document.querySelectorAll(".agent-select").length === 2');
+    await waitFor('!document.getElementById("tab-adaptive").hidden');
+    await evaluate('document.getElementById("tab-adaptive").click()');
+    assert.equal(await evaluate('document.getElementById("adaptive-local").hidden'),true);
+    assert.equal(await evaluate('document.getElementById("adaptive-remote").hidden'),false);
     assert.equal(await evaluate('typeof chrome.runtime'),"undefined","LAN UI needs no extension API");
     assert.equal(await evaluate('!!document.querySelector(".preferences-body .lan-install")'),true);
     assert.equal(await evaluate('!!document.querySelector(".preferences-body #lan-sign-out")'),true);

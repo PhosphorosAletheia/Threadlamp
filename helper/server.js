@@ -12,6 +12,8 @@ const equal = (a, b) => crypto.timingSafeEqual(Buffer.from(hash(a), "hex"), Buff
 const token = () => crypto.randomBytes(32).toString("base64url");
 const assets = new Map([
   ["/server-link.js", ["server-link.js", "text/javascript"]],
+  ["/settings-backup.js", ["settings-backup.js","text/javascript"]],
+  ["/adaptive-panel.js", ["adaptive-panel.js","text/javascript"]],
   ["/dashboard.js", ["dashboard.js", "text/javascript"]], ["/dashboard.css", ["dashboard.css", "text/css"]],
   ["/brand.css", ["brand.css", "text/css"]], ["/heartbeat.js", ["heartbeat.js", "text/javascript"]],
   ["/app.webmanifest", ["helper/app.webmanifest", "application/manifest+json"]],

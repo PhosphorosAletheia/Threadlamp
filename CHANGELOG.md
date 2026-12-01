@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.0 beta 1
+
+- Added the opt-in Reasoning dashboard for owner-assisted Logic Mode. New conversations start in Instant and can request Medium or High. The first omitted elevated renewal gets one reminder turn. A second omission expires it.
+- Queue reservations, manual delivery confirmation, resource holds and pending mode requests persist across reloads. The authenticated LAN dashboard can display reasoning status. Mode confirmation and encrypted recovery exports use the local dashboard.
+
 ## 1.21.12 beta 1
 
 - After Resume, the banner keeps showing the agent’s request for input while Threadlamp checks for a reply from the connected server.

@@ -71,7 +71,12 @@
   }
   function report(input) {
     if (!input || input.schema !== 1 || !Array.isArray(input.events) || !Array.isArray(input.incidents)) throw new Error("Invalid diagnostic report.");
-    return {schema:1, generatedAt:number(input.generatedAt), enabled:input.enabled === true, workerVersion:version(input.workerVersion),
+    const adaptive=input.adaptive;
+    const reasoning=adaptive && typeof adaptive.readable==="boolean" ? {adaptive:adaptive.readable ? {
+      readable:true,enabled:adaptive.enabled===true,sessions:number(adaptive.sessions),uncertain:number(adaptive.uncertain),
+      protocolErrors:number(adaptive.protocolErrors),confirmationFailures:number(adaptive.confirmationFailures)
+    } : {readable:false}} : {};
+    return {...reasoning,schema:1, generatedAt:number(input.generatedAt), enabled:input.enabled === true, workerVersion:version(input.workerVersion),
       dropped:number(input.dropped), events:input.events.slice(-400).map(entry),
       incidents:input.incidents.slice(-20).map(item => ({at:number(item?.at), tabId:number(item?.tabId),
         reason:reasons.has(item?.reason) ? item.reason : "other",

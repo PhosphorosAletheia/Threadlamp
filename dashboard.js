@@ -18,6 +18,7 @@
     }
   };
   const $ = id => document.getElementById(id);
+  let adaptive;
   let agents = [], events = [], selectedKey = "", loading = false, busy = false, inspectedKey = "";
   let schedule = null, connection = null, lastInspection = 0, inspectionPending = false;
   let approvalMessage = "", lastSettings = 0;
@@ -150,6 +151,7 @@
   }
   function renderDetail() {
     const agent = selected();
+    globalThis.AdaptivePanel?.render(adaptive,agent);
     $("empty").hidden = Boolean(agent); $("detail").hidden = !agent;
     if (!agent) return;
     $("agent-title").textContent = agent.title;
@@ -288,6 +290,7 @@
     loading = true;
     try {
       const result = await request("DB_LIST");
+      adaptive = result.adaptive;
       agents = result.agents; events = result.events;
       const retryAt = result.rewriteStatus?.retryAt;
       for (const node of document.querySelectorAll(".rewrite-availability")) {
@@ -308,6 +311,7 @@
       $("connection").textContent = "Disconnected"; notice(error.message, true);
     } finally { loading = false; }
   }
+  globalThis.AdaptivePanel?.setup(request,refresh);
   async function act(agent, action, payload = {}, expected = null) {
     agent = agents.find(current => key(current) === key(agent)) || agent;
     if (busy || !agent?.online) return;
@@ -400,7 +404,7 @@
   });
   // An answer must still belong to the same editor session when it arrives.
   // Input events also catch edits that return to the original text.
-  for (const field of document.querySelectorAll("textarea")) {
+  for (const field of document.querySelectorAll("#message, #queued, #reply, #hb-prompt, #broadcast-text")) {
     let revision = 0, pending = false, undo = null;
     const row = el("div", undefined, "rewrite-controls");
     const button = el("button", "Rewrite for agent", "quiet"), revert = el("button", "Undo rewrite", "quiet");

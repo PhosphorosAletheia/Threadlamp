@@ -1,0 +1,379 @@
+{
+  "schema_version": 1,
+  "description": "Illustrative pure local test vectors, not executed results. Assumes one grace continuation, confirmed selection and authorized integration unless overridden. Action labels may be mapped to implementation enums; omissions reset on confirmed transition/renewal, not merely on request.",
+  "cases": [
+    {
+      "id": "instant_explicit_instant",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:INSTANT]]",
+      "omissions": 0,
+      "expected": {
+        "action": "KEEP",
+        "target": "INSTANT",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "instant_explicit_medium",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:MEDIUM]]",
+      "omissions": 0,
+      "expected": {
+        "action": "SELECT_THEN_CONTINUE",
+        "target": "MEDIUM",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "instant_explicit_high",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:HIGH]]",
+      "omissions": 0,
+      "expected": {
+        "action": "SELECT_THEN_CONTINUE",
+        "target": "HIGH",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "medium_explicit_instant",
+      "selected": "MEDIUM",
+      "marker": "[[LOGIC:CONTINUE:INSTANT]]",
+      "omissions": 1,
+      "expected": {
+        "action": "SELECT_THEN_CONTINUE",
+        "target": "INSTANT",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "medium_explicit_medium",
+      "selected": "MEDIUM",
+      "marker": "[[LOGIC:CONTINUE:MEDIUM]]",
+      "omissions": 1,
+      "expected": {
+        "action": "KEEP",
+        "target": "MEDIUM",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "medium_explicit_high",
+      "selected": "MEDIUM",
+      "marker": "[[LOGIC:CONTINUE:HIGH]]",
+      "omissions": 1,
+      "expected": {
+        "action": "SELECT_THEN_CONTINUE",
+        "target": "HIGH",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "high_explicit_instant",
+      "selected": "HIGH",
+      "marker": "[[LOGIC:CONTINUE:INSTANT]]",
+      "omissions": 1,
+      "expected": {
+        "action": "SELECT_THEN_CONTINUE",
+        "target": "INSTANT",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "high_explicit_medium",
+      "selected": "HIGH",
+      "marker": "[[LOGIC:CONTINUE:MEDIUM]]",
+      "omissions": 1,
+      "expected": {
+        "action": "SELECT_THEN_CONTINUE",
+        "target": "MEDIUM",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "high_explicit_high",
+      "selected": "HIGH",
+      "marker": "[[LOGIC:CONTINUE:HIGH]]",
+      "omissions": 1,
+      "expected": {
+        "action": "KEEP",
+        "target": "HIGH",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "instant_plain_0",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE]]",
+      "omissions": 0,
+      "expected": {
+        "action": "KEEP",
+        "target": "INSTANT",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "medium_plain_0",
+      "selected": "MEDIUM",
+      "marker": "[[LOGIC:CONTINUE]]",
+      "omissions": 0,
+      "expected": {
+        "action": "KEEP",
+        "target": "MEDIUM",
+        "reminder": true,
+        "omissions_after_confirmation": 1
+      }
+    },
+    {
+      "id": "medium_plain_1",
+      "selected": "MEDIUM",
+      "marker": "[[LOGIC:CONTINUE]]",
+      "omissions": 1,
+      "expected": {
+        "action": "SELECT_THEN_CONTINUE",
+        "target": "INSTANT",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "high_plain_0",
+      "selected": "HIGH",
+      "marker": "[[LOGIC:CONTINUE]]",
+      "omissions": 0,
+      "expected": {
+        "action": "KEEP",
+        "target": "HIGH",
+        "reminder": true,
+        "omissions_after_confirmation": 1
+      }
+    },
+    {
+      "id": "high_plain_1",
+      "selected": "HIGH",
+      "marker": "[[LOGIC:CONTINUE]]",
+      "omissions": 1,
+      "expected": {
+        "action": "SELECT_THEN_CONTINUE",
+        "target": "INSTANT",
+        "reminder": false,
+        "omissions_after_confirmation": 0
+      }
+    },
+    {
+      "id": "invalid_extra_high",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:EXTRA_HIGH]]",
+      "omissions": 0,
+      "expected": {
+        "action": "HOLD_PROTOCOL",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "invalid_pro",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:PRO]]",
+      "omissions": 0,
+      "expected": {
+        "action": "HOLD_PROTOCOL",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "invalid_pro_standard",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:PRO_STANDARD]]",
+      "omissions": 0,
+      "expected": {
+        "action": "HOLD_PROTOCOL",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "invalid_pro_extended",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:PRO_EXTENDED]]",
+      "omissions": 0,
+      "expected": {
+        "action": "HOLD_PROTOCOL",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "invalid_unknown",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:UNKNOWN]]",
+      "omissions": 0,
+      "expected": {
+        "action": "HOLD_PROTOCOL",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "invalid_medium",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:medium]]",
+      "omissions": 0,
+      "expected": {
+        "action": "HOLD_PROTOCOL",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "invalid_empty",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:]]",
+      "omissions": 0,
+      "expected": {
+        "action": "HOLD_PROTOCOL",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "invalid_high_instant",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:HIGH:INSTANT]]",
+      "omissions": 0,
+      "expected": {
+        "action": "HOLD_PROTOCOL",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "selection_unknown",
+      "selected": "UNKNOWN",
+      "marker": "[[LOGIC:CONTINUE]]",
+      "omissions": 0,
+      "expected": {
+        "action": "HOLD_RECONCILE",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "selection_above_ceiling",
+      "selected": "ABOVE_CEILING",
+      "marker": "[[LOGIC:CONTINUE]]",
+      "omissions": 0,
+      "expected": {
+        "action": "HOLD_RECONCILE",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "hold_pause",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:HIGH]]",
+      "omissions": 0,
+      "lifecycle_hold": "PAUSE",
+      "expected": {
+        "action": "HOLD_LIFECYCLE",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "hold_stop",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:HIGH]]",
+      "omissions": 0,
+      "lifecycle_hold": "STOP",
+      "expected": {
+        "action": "HOLD_LIFECYCLE",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "hold_user_input",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:HIGH]]",
+      "omissions": 0,
+      "lifecycle_hold": "USER_INPUT",
+      "expected": {
+        "action": "HOLD_LIFECYCLE",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "hold_resource_hold",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:HIGH]]",
+      "omissions": 0,
+      "lifecycle_hold": "RESOURCE_HOLD",
+      "expected": {
+        "action": "HOLD_LIFECYCLE",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "hold_delivery_uncertain",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:HIGH]]",
+      "omissions": 0,
+      "lifecycle_hold": "DELIVERY_UNCERTAIN",
+      "expected": {
+        "action": "HOLD_LIFECYCLE",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "hold_followup_limit",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:HIGH]]",
+      "omissions": 0,
+      "lifecycle_hold": "FOLLOWUP_LIMIT",
+      "expected": {
+        "action": "HOLD_LIFECYCLE",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "unavailable_high",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:HIGH]]",
+      "omissions": 0,
+      "available_modes": [
+        "INSTANT",
+        "MEDIUM"
+      ],
+      "expected": {
+        "action": "HOLD_UNAVAILABLE",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "manual_required",
+      "selected": "INSTANT",
+      "marker": "[[LOGIC:CONTINUE:MEDIUM]]",
+      "omissions": 0,
+      "adapter": "USER_ASSISTED",
+      "expected": {
+        "action": "HOLD_FOR_CONFIRMATION",
+        "target": "MEDIUM",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "expiry_selection_failure",
+      "selected": "HIGH",
+      "marker": "[[LOGIC:CONTINUE]]",
+      "omissions": 1,
+      "adapter": "FAIL",
+      "expected": {
+        "action": "HOLD_TRANSITION",
+        "target": "INSTANT",
+        "dispatch": false,
+        "expired": true
+      }
+    }
+  ]
+}

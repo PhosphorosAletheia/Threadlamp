@@ -309,6 +309,10 @@ function contentHarness(timing = {}) {
     }
   };
 
+  context.ThreadlampDispatchPolicy = timing.DispatchPolicy || class {
+    enrolled() { return false; } queueable() { return false; }
+    ready = Promise.resolve(); held() {return false;} close() {}
+  };
   context.ThreadlampQueueStore = timing.QueueStore || class {
     constructor() {this.loaded = true; this.ready = Promise.resolve();}
     save() {return Promise.resolve();}

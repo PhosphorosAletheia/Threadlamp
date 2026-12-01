@@ -222,3 +222,7 @@ bindings. Settings exports do not include server credentials or the event inbox.
 
 For the first integration test, use one project and a disposable form submission.
 Check both chat delivery and the server's processed-submission record.
+
+## Adaptive conversations
+
+In owner-assisted mode, use the Reasoning panel to review a pending response or input request. A project-server wake cannot submit an adaptive continuation. You can give the requested answer directly in the conversation and confirm it locally.

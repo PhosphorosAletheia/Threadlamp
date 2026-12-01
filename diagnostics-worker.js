@@ -62,11 +62,15 @@
     });
   }
   function request(input) {
-    return serialized(data => {
+    return serialized(async data => {
       if (input.type === "DG_SET") data.enabled = input.enabled === true;
       else if (input.type === "DG_CLEAR") { data.events = []; data.incidents = []; data.salt = crypto.randomUUID(); dropped = 0; }
       else if (!["DG_GET", "DG_EXPORT"].includes(input.type)) throw new Error("Unknown diagnostic request.");
-      if (input.type === "DG_EXPORT") return {ok:true, report:schema.report({...data, schema:1, generatedAt:Date.now(), workerVersion:version(), dropped})};
+      if (input.type === "DG_EXPORT") {
+        let adaptive;
+        if (data.enabled && globalThis.AdaptiveWorker) adaptive=await AdaptiveWorker.diagnostics();
+        return {ok:true,report:schema.report({...data,schema:1,generatedAt:Date.now(),workerVersion:version(),dropped,adaptive})};
+      }
       return {ok:true, enabled:data.enabled, eventCount:data.events.length, incidentCount:data.incidents.length, dropped};
     });
   }

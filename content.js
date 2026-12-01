@@ -24,6 +24,16 @@
     catch { disposeController(); return false; }
     return true;
   }
+  const adaptiveNotice = "Adaptive Logic Mode uses owner-confirmed messages. Open the Reasoning tab in the dashboard.";
+  const dispatchPolicy = new ThreadlampDispatchPolicy(() => {
+    if (!controllerLive()) return;
+    if (queueStore.loaded && !queueStore.error && queueStore.url === window.location.href)
+      void queueStore.enqueue(() => queueStore.loadCurrent()).catch(() => {});
+  });
+  const assisted = () => dispatchPolicy.held(window.location.href);
+  function requireLegacyDispatch() {
+    if (assisted()) throw new Error(adaptiveNotice);
+  }
   function requireController() {
     if (!controllerLive()) throw new Error("Threadlamp was updated. Use the reattached controls before sending again.");
   }
@@ -37,6 +47,7 @@
     window.removeEventListener?.("pagehide", onPageHide);
     document.removeEventListener?.("threadlamp:detach", disposeController);
     try { chrome.runtime.onMessage.removeListener?.(onRuntimeMessage); } catch { /* Invalidated context. */ }
+    dispatchPolicy.close();
     queueStore.close?.();
     overlayHost?.remove(); quickActionsHost?.remove();
     overlayHost = quickActionsHost = null;
@@ -422,6 +433,18 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
   }
 
   async function restoreAfterExtensionUpdate() {
+    await dispatchPolicy.ready;
+    if (assisted()) {
+      // The reattach placeholder is provisional. Honor a real legacy pause or
+      // error; an enrolled assisted session recovers its own persisted hold.
+      const result = await updateRecoveryMessage("UR_CLAIM");
+      if (!result?.ok || !controllerLive()) return;
+      const saved = result.record;
+      if (saved?.paused || saved?.error || saved?.active) return;
+      state.running=false; state.paused=false; state.error=false; state.mode="idle"; state.logicPhase="idle";
+      setDetail(adaptiveNotice, false, true);
+      return;
+    }
     const url = window.location.href, runId = state.runId;
     let restoringRunId = runId;
     try {
@@ -639,6 +662,8 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
   }
 
   async function restoreLogicReconnect() {
+    await dispatchPolicy.ready;
+    if (assisted()) return;
     reconnectRestoring = true;
     const url = window.location.href, priorRun = state.runId;
     try {
@@ -1258,7 +1283,8 @@ ${LOGIC_START_PROMPT}
 
   function classifyLogicResponse(response) {
     const directive = parseLogicDirective(response?.text);
-    const generatedImageFallback = directive.flag === "missing"
+    const adaptiveMarker = /\[\[LOGIC:CONTINUE:/i.test(response?.text || "");
+    const generatedImageFallback = !adaptiveMarker && directive.flag === "missing"
       && responseHasGeneratedImage(response);
 
     return {
@@ -1329,7 +1355,7 @@ ${LOGIC_START_PROMPT}
     const waiting = state.running && state.mode === "logic" && state.logicPhase === "waiting_user"
       && !state.paused && !state.error && serverInputWait?.runId === state.runId
       && !inputWaitHasReply(user, serverInputWait);
-    return { ...publicStatus(), projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
+    return { ...publicStatus(), contentVersion:controllerVersion, projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
       revision: String(dashboardRevision), message: state.message || "Continue", limit: state.limit || 5,
       queueReady: queueStore.loaded && !queueStore.error, hasDraft: draft, generating, queuedPrompt: queuedPrompts[0]?.url === window.location.href ? queuedPrompts[0].text : "", queueNote: queuedPromptNote,
       queuedPrompts: queuedPrompts.filter(item => item.url === window.location.href).map(({id, text, held}) => ({id, text, held:!!held, preparing: queuedPromptInFlight?.id === id})),
@@ -1361,6 +1387,8 @@ ${LOGIC_START_PROMPT}
   }
 
   async function sendDashboardText(text, replying, target) {
+    await dispatchPolicy.ready;
+    requireLegacyDispatch();
     text = String(text || "").trim();
     if (!text || text.length > 4000) throw new Error("Enter a message of 1–4000 characters.");
     const composer = findComposer(), before = latestMessageSnapshot("user");
@@ -1386,6 +1414,7 @@ ${LOGIC_START_PROMPT}
       guard(text);
       attempted = true;
       requireController();
+      requireLegacyDispatch();
       findSendButton().click();
       const confirmed = await waitForCondition(() => {
         const user = latestMessageSnapshot("user");
@@ -1412,6 +1441,9 @@ ${LOGIC_START_PROMPT}
       return { ok: false, error: "The chat changed. Refresh dashboard status before acting." };
     }
     const { action, payload = {} } = request;
+    if (dispatchPolicy.enrolled(window.location.href) && ["stop","pause","resume","next_cycle"].includes(action)) {
+      return {ok:false,error:"Use Pause, Stop or Resume in the local Reasoning panel for this conversation."};
+    }
     if (!snapshot.capabilities[action]) return { ok: false, error: "This control is unavailable in the agent's current state. Check its status and any manual draft." };
     dashboardCommandBusy = true;
     dashboardCommands.set(request.commandId, { ok: false, uncertain: true, error: "Command is already in progress. Check the agent before repeating it." });
@@ -1447,7 +1479,7 @@ ${LOGIC_START_PROMPT}
   }
 
   function syncHeartbeat() {
-    if (!controllerLive()) return;
+    if (!controllerLive() || assisted()) return;
     if (serverSetup) return;
     if (!heartbeatSchedule?.enabled) return;
     const phase = !state.running || state.error || state.logicPhase === "waiting_user" || state.logicPhase === "stopping"
@@ -1521,6 +1553,7 @@ ${LOGIC_START_PROMPT}
     if (!controllerLive() || state.logicPhase === "update_paused") return {accepted:false, blocked:true, detail:"Threadlamp reattached. Inspect the chat and resume Logic Mode manually."};
     heartbeatSchedule = schedule;
     heartbeatFingerprint = "";
+    if (assisted()) return {instanceId:heartbeatInstanceId};
     if (!schedule?.enabled) {
       if (state.logicPhase === "sleeping") {
         state.running = false; state.mode = "idle"; state.logicPhase = "idle"; state.paused = false;
@@ -1562,7 +1595,7 @@ ${LOGIC_START_PROMPT}
   }
 
   function checkSleepingActivity() {
-    if (!controllerLive()) return;
+    if (!controllerLive() || assisted()) return;
     if (state.logicPhase !== "sleeping" || !state.running || state.paused) return;
     if (!heartbeatMatchesLocation()) {
       state.runId += 1; state.running = false; state.mode = "idle"; state.logicPhase = "idle";
@@ -1622,6 +1655,7 @@ ${LOGIC_START_PROMPT}
   }
 
   function acceptHeartbeat(request) {
+    if (assisted()) return {accepted:false,deferred:true,detail:adaptiveNotice};
     if (controllerLive() && !updateRecoveryReady) return {accepted:false,busy:true};
     if (!controllerLive() || state.logicPhase === "update_paused") return {accepted:false, blocked:true, detail:"Threadlamp reattached. Inspect the chat and resume Logic Mode manually."};
     if (serverSetup) return { accepted: false, busy: true };
@@ -1660,6 +1694,8 @@ ${LOGIC_START_PROMPT}
   }
 
   async function attachHeartbeat() {
+    await dispatchPolicy.ready;
+    if (assisted()) return;
     try {
       const result = await heartbeatMessage("HB_ATTACH");
       if (!controllerLive()) return;
@@ -1707,6 +1743,7 @@ ${LOGIC_START_PROMPT}
   }
 
   function acceptServerWake(request) {
+    if (assisted()) return {accepted:false,deferred:true,detail:adaptiveNotice};
     if (!controllerLive() || state.logicPhase === "update_paused") return {accepted:false, blocked:true, detail:"Threadlamp reattached. Inspect the chat and resume Logic Mode manually."};
     if (state.logicPhase === "waiting_user") {
       const waiting = serverInputWait;
@@ -2062,6 +2099,8 @@ ${LOGIC_START_PROMPT}
   }
 
   async function startClaimedLogicRollover(pending) {
+    await dispatchPolicy.ready;
+    requireLegacyDispatch();
     recordDiagnostic("handoff_claimed", {sourceProjectMatches:destinationMatchesProject(pending?.projectSegment)});
     const entryRunId = state.runId;
     const destinationUrl = window.location.href;
@@ -2150,6 +2189,8 @@ ${LOGIC_START_PROMPT}
   }
 
   async function claimPendingLogicRollover() {
+    await dispatchPolicy.ready;
+    if (assisted()) return;
     try {
       const deadline = Date.now() + 15 * 1000;
       let projectSegment = "";
@@ -2205,6 +2246,8 @@ ${LOGIC_START_PROMPT}
   }
 
   async function beginProjectRollover(runId) {
+    await dispatchPolicy.ready;
+    requireLegacyDispatch();
     let requestId = null;
     let previousTitle = "";
 
@@ -2283,6 +2326,7 @@ ${LOGIC_START_PROMPT}
 
       setDetail(`Opening a new chat in the same project for “${previousTitle}”…`);
       requireController();
+      requireLegacyDispatch();
       verifiedAction.element.click();
 
       const deadline = Date.now() + LOGIC_ROLLOVER_TRANSITION_TIMEOUT_MS;
@@ -2571,6 +2615,7 @@ ${LOGIC_START_PROMPT}
 
   async function ensureHandoffModel(runId, composer, expectedDraft, expectedUrl, projectSegment, timeoutMs = SEND_ENABLE_TIMEOUT_MS) {
     const assertUnchanged = () => {
+      requireLegacyDispatch();
       if (window.location.href !== expectedUrl || !destinationMatchesProject(projectSegment)) {
         throw new Error("The new chat's project changed before GPT-6 with Pro effort could be verified. The prompt was not sent.");
       }
@@ -2708,7 +2753,8 @@ ${LOGIC_START_PROMPT}
   }
 
   function canQueuePrompt() {
-    return queueStore.loaded && !queueStore.error && (state.running || isIdleLogicCycle()) && state.mode === "logic"
+    const active=(state.running || isIdleLogicCycle()) && state.mode === "logic";
+    return queueStore.loaded && !queueStore.error && (active || dispatchPolicy.queueable(window.location.href))
       && !["stopping", "rolling_over"].includes(state.logicPhase)
       && queuedPrompts.length < QUEUED_PROMPT_COUNT_LIMIT
       && queuedPrompts.reduce((total, item) => total + item.text.length, 0) < QUEUED_PROMPT_TOTAL_LIMIT
@@ -3185,6 +3231,7 @@ ${LOGIC_START_PROMPT}
       }
       recordDiagnostic("send_attempt", {expectedLength:prompt.length, draftMatchesExpected:composerDraftMatches(findComposer(), prompt)});
       requireController();
+      requireLegacyDispatch();
       sendButton.click();
 
       const accepted = await waitForCondition(
@@ -3405,6 +3452,7 @@ ${LOGIC_START_PROMPT}
   }
 
   function writeToComposer(composer, text) {
+    requireLegacyDispatch();
     if (!controllerLive()) return false;
     composer.focus();
 
@@ -3451,6 +3499,7 @@ ${LOGIC_START_PROMPT}
   }
 
   function clearComposer(composer) {
+    requireLegacyDispatch();
     if (!controllerLive()) return false;
     if (!composer) return false;
     composer.focus();
@@ -3487,6 +3536,8 @@ ${LOGIC_START_PROMPT}
   }
 
   async function submitMessage(...args) {
+    await dispatchPolicy.ready;
+    requireLegacyDispatch();
     updateSendPending++;
     try {
       // Fence recovery before any composer write or Send, including queued text.
@@ -3641,6 +3692,7 @@ ${LOGIC_START_PROMPT}
       recordDiagnostic("send_attempt", {expectedLength:text.length, draftMatchesExpected:composerDraftMatches(findComposer(), text)});
       requireController();
       clickAttempted = true;
+      requireLegacyDispatch();
       sendButton.click();
 
       const accepted = await waitWhileCurrent(
@@ -4108,6 +4160,8 @@ ${LOGIC_START_PROMPT}
     const chatTitle = currentConversationTitle() || startupFailureContext?.previousTitle || "";
 
     try {
+      await dispatchPolicy.ready;
+      requireLegacyDispatch();
       let previousUser;
       let response;
       let isResumedIdleTurn = null;
@@ -4490,7 +4544,9 @@ ${LOGIC_START_PROMPT}
   }
 
   function startLoop(message, limit) {
+    if (assisted()) return {...publicStatus(),error:true,detail:adaptiveNotice};
     if (!controllerLive()) return publicStatus();
+    if (reconnectRestoring && !state.running) return {...publicStatus(),error:true,detail:"Checking the previous run. Try again when recovery finishes."};
     if (state.running || reconnectRestoring) return publicStatus();
     if (queueStore.url && queueStore.url !== window.location.href) void queueStore.attach();
 
@@ -4540,7 +4596,9 @@ ${LOGIC_START_PROMPT}
   }
 
   function startLogicMode(message, limit, rolloverEnabled = false) {
+    if (assisted()) return {...publicStatus(),error:true,detail:adaptiveNotice};
     if (!controllerLive()) return publicStatus();
+    if (reconnectRestoring && !state.running) return {...publicStatus(),error:true,detail:"Checking the previous run. Try again when recovery finishes."};
     if (state.running || reconnectRestoring) return publicStatus();
     if (queueStore.url && queueStore.url !== window.location.href) void queueStore.attach();
 
@@ -4585,7 +4643,9 @@ ${LOGIC_START_PROMPT}
   }
 
   function resumeLogicMode(message, limit, rolloverEnabled = false) {
+    if (assisted()) return {...publicStatus(),error:true,detail:adaptiveNotice};
     if (!controllerLive()) return publicStatus();
+    if (reconnectRestoring && !state.running) return {...publicStatus(),error:true,detail:"Checking the previous run. Try again when recovery finishes."};
     if (state.running || reconnectRestoring) return publicStatus();
     if (queueStore.url && queueStore.url !== window.location.href) void queueStore.attach();
 
@@ -4630,6 +4690,7 @@ ${LOGIC_START_PROMPT}
   }
 
   function stopLogicMode() {
+    if (dispatchPolicy.enrolled(window.location.href)) return {...publicStatus(),error:true,detail:adaptiveNotice};
     if (!controllerLive()) return publicStatus();
     queuedPromptNote = queuedPrompts.length ? "Queue preserved while Logic Mode is stopped." : "";
     disableHeartbeat();
@@ -4680,6 +4741,7 @@ ${LOGIC_START_PROMPT}
   }
 
   function toggleLogicPause() {
+    if (dispatchPolicy.enrolled(window.location.href)) return {...publicStatus(),error:true,detail:adaptiveNotice};
     if (!controllerLive()) return publicStatus();
     if (
       state.mode !== "logic"
@@ -4773,6 +4835,7 @@ ${LOGIC_START_PROMPT}
   }
 
   function stopLoop() {
+    if (dispatchPolicy.enrolled(window.location.href)) return {...publicStatus(),error:true,detail:adaptiveNotice};
     if (!controllerLive()) return publicStatus();
     if (serverSetup) {
       void serverMessage("SL_FAIL", { setupId: serverSetup.setupId }).catch(() => {});
@@ -4802,7 +4865,7 @@ ${LOGIC_START_PROMPT}
     if (!controllerLive()) return;
     if (request?.type === "AT_PING") {
       if (_sender?.id !== chrome.runtime.id) return;
-      sendResponse({ok:true, version:controllerVersion, lifecycle:1}); return;
+      void dispatchPolicy.ready.then(()=>sendResponse({ok:true, version:controllerVersion, lifecycle:1})); return true;
     }
     if (["DB_SNAPSHOT", "DB_EXECUTE"].includes(request?.type)) {
       if (_sender?.id !== chrome.runtime.id) { sendResponse({ ok: false, error: "Untrusted dashboard request." }); return; }

@@ -421,3 +421,7 @@ extension context cannot send new events; the reattached controller resumes
 reporting. Older controllers need one safe tab refresh. Earlier
 recorded events remain available. Reports help diagnose a failure; they do not
 prove that a remote task completed or that a message was delivered.
+
+## Adaptive effort for the next response
+
+Select an agent and open **Reasoning** in the local dashboard to start or upgrade one conversation in Instant, review its requests for Medium or High and reconcile each manual submission. Enabling the option holds legacy automatic sends across the profile. [Setup, example and recovery](docs/ADAPTIVE_REASONING.md)

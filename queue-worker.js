@@ -116,7 +116,7 @@
         // original reservation. Never copy its text to the new route.
         const source = storedIdentity(identity(request.from, tab.id), all);
         const record = all[source.key], dispatch = record?.dispatch;
-        if (!dispatch || dispatch.tabId !== tab.id || dispatch.token !== request.token
+        if (!dispatch || dispatch.adaptive || dispatch.tabId !== tab.id || dispatch.token !== request.token
           || source.origin !== current.origin || typeof request.delivered !== "boolean") {
           throw new Error("The pending queue delivery changed. Inspect the original queue.");
         }
@@ -129,6 +129,8 @@
       if (request.type === "Q_SAVE") {
         if (request.version !== existing.version) throw new Error("The saved queue changed in another page. Reload this chat to review it; no message was sent.");
         const next = {version:existing.version + 1, items:items(request.items)};
+        if (existing.dispatch?.adaptive && (next.items[0]?.id !== existing.items[0]?.id ||
+          next.items[0]?.text !== existing.items[0]?.text)) throw new Error("Reconcile the prepared adaptive message before editing its queue entry.");
         if (existing.dispatch) {
           if (next.items.some(item => item.id === existing.dispatch.id)) next.dispatch = existing.dispatch;
           else if (request.reviewedId !== existing.dispatch.id) throw new Error("Inspect the unconfirmed queued instruction before removing it.");
@@ -162,6 +164,7 @@
       throw new Error("Unknown queue request.");
     });
   }
+  globalThis.AdaptiveQueue = {serial, identity, validateItems:items, key:KEY};
   chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (!String(request?.type || "").startsWith("Q_")) return false;
     handle(request, sender).then(respond, error => respond({ok:false, error:error.message || "Could not save the queue. No message was sent.",

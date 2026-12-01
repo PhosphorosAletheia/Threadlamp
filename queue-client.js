@@ -121,3 +121,44 @@ globalThis.ThreadlampQueueStore = class {
   }
   flush() {return this.chain;}
 };
+
+// The worker owns storage. Each top-frame controller receives only its own
+// dispatch permission. A navigation or policy change invalidates stale replies.
+globalThis.ThreadlampDispatchPolicy = class {
+  constructor(onUpdate) {
+    this.epoch=0;
+    this.listener=(m,sender,reply)=>{
+      if (sender.id!==chrome.runtime.id || sender.tab) return false;
+      if (m.type==="AD_FENCE") {
+        this.epoch++; this.permit=null; this.fenced=true; reply({ok:true}); return false;
+      }
+      if (m.type==="AD_REFRESH") {
+        this.epoch++; this.fenced=false; this.permit=null;
+        this.refresh().then(()=>{onUpdate();reply({ok:true});},()=>reply({ok:false}));
+        return true;
+      }
+      return false;
+    };
+    chrome.runtime.onMessage.addListener(this.listener);
+    this.ready=this.refresh();
+  }
+  async refresh() {
+    const epoch=this.epoch, url=window.location.href;
+    this.requesting=url;
+    try {
+      const result=await chrome.runtime.sendMessage({type:"AD_POLICY", url});
+      if(epoch===this.epoch && result?.ok && url===window.location.href)
+        this.permit={url,held:result.held!==false,all:result.all===true,enrolled:result.enrolled===true,queueable:result.queueable===true};
+    } catch { /* A missing worker holds legacy sends. */ }
+    finally {if(epoch===this.epoch) this.requesting=null;}
+  }
+  held(url) {
+    if(this.fenced) return true;
+    if(this.permit && (this.permit.all || this.permit.url===url)) return this.permit.held;
+    if(this.requesting!==url) this.ready=this.refresh();
+    return true;
+  }
+  enrolled(url) {return !this.fenced && this.permit?.url===url && this.permit.enrolled;}
+  queueable(url) {return this.enrolled(url) && this.permit.queueable;}
+  close() {this.epoch++;chrome.runtime.onMessage.removeListener(this.listener);}
+};

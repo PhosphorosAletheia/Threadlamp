@@ -38,17 +38,20 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const profile=path.join(dir,"profile");
     fs.mkdirSync(path.join(profile,"Default"),{recursive:true});
     fs.writeFileSync(path.join(profile,"Default","Preferences"),JSON.stringify({extensions:{ui:{developer_mode:true}}}));
-    browser=spawn("chromium",["--headless","--no-sandbox","--disable-gpu","--disable-background-networking","--no-first-run","--no-default-browser-check",`--load-extension=${extension}`,`--disable-extensions-except=${extension}`,"--remote-debugging-port=0",`--user-data-dir=${profile}`,"about:blank"],{stdio:"ignore"});
-    let endpoint;for(let i=0;i<100;i++){try{endpoint=fs.readFileSync(path.join(profile,"DevToolsActivePort"),"utf8").trim().split("\n");break;}catch{await sleep(100);}}
-    assert.ok(endpoint,"fixture browser started");
-    cdp=new WebSocket(`ws://127.0.0.1:${endpoint[0]}${endpoint[1]}`);await once(cdp,"open");
     let counter=0;const pending=new Map();const contexts=new Map();
     const call=(method,params={},sessionId)=>new Promise((resolve,reject)=>{const id=++counter;pending.set(id,{resolve,reject});cdp.send(JSON.stringify({id,method,params,sessionId}));});
     const html=`<!doctype html><title>Isolated reattach fixture</title><main><article data-message-author-role="user" data-message-id="00000000-0000-4000-8000-000000000001">Fixture request</article><article data-message-author-role="assistant">Working</article><textarea id="prompt-textarea"></textarea><button data-testid="send-button">Send</button><button data-testid="stop-button">Stop generating</button></main><script>window.fixtureTicks=0;window.fixtureSends=0;setInterval(()=>window.fixtureTicks++,100);document.querySelector('[data-testid="send-button"]').onclick=()=>window.fixtureSends++;</script>`;
-    cdp.on("message",bytes=>{const m=JSON.parse(bytes);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result);}
-      if(m.method==="Runtime.executionContextCreated") contexts.set(m.params.context.id,m.params.context);
-      if(m.method==="Fetch.requestPaused") void call("Fetch.fulfillRequest",{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:"Content-Type",value:"text/html"}],body:Buffer.from(html).toString("base64")},m.sessionId).catch(()=>{});
-    });
+    async function launchFixtureBrowser() {
+      browser=spawn("chromium",["--headless","--no-sandbox","--disable-gpu","--disable-background-networking","--host-resolver-rules=MAP chatgpt.com ~NOTFOUND","--no-first-run","--no-default-browser-check",`--load-extension=${extension}`,`--disable-extensions-except=${extension}`,"--remote-debugging-port=0",`--user-data-dir=${profile}`,"about:blank"],{stdio:"ignore"});
+      let endpoint;for(let i=0;i<100;i++){try{endpoint=fs.readFileSync(path.join(profile,"DevToolsActivePort"),"utf8").trim().split("\n");break;}catch{await sleep(100);}}
+      assert.ok(endpoint,"fixture browser started");
+      cdp=new WebSocket(`ws://127.0.0.1:${endpoint[0]}${endpoint[1]}`);await once(cdp,"open");
+      cdp.on("message",bytes=>{const m=JSON.parse(bytes);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result);}
+        if(m.method==="Runtime.executionContextCreated") contexts.set(m.params.context.id,m.params.context);
+        if(m.method==="Fetch.requestPaused") void call("Fetch.fulfillRequest",{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:"Content-Type",value:"text/html"}],body:Buffer.from(html).toString("base64")},m.sessionId).catch(()=>{});
+      });
+    }
+    await launchFixtureBrowser();
     async function evaluate(session,expression){const r=await call("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true},session);if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
     async function waitFor(fn,label){for(let i=0;i<150;i++){try{const r=await fn();if(r)return r;}catch{}await sleep(100);}throw Error("Timed out: "+label);}
     async function worker(){const t=await waitFor(async()=> (await call("Target.getTargets")).targetInfos.find(t=>t.type==="service_worker"&&t.url.endsWith("/service-worker.js")),"extension worker");const {sessionId}=await call("Target.attachToTarget",{targetId:t.targetId,flatten:true});return {sessionId,id:new URL(t.url).hostname,targetId:t.targetId};}
@@ -60,8 +63,68 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const tabId=await waitFor(()=>evaluate(w.sessionId,`chrome.tabs.query({url:${JSON.stringify(url)}}).then(t=>t[0]?.id)`),"fixture tab");
     const send=r=>evaluate(w.sessionId,`chrome.tabs.sendMessage(${tabId},${JSON.stringify(r)},{frameId:0})`);
     await waitFor(()=>send({type:"AT_PING"}),"content loaded");
+    if (process.argv.includes("--adaptive")) {
+      await evaluate(page, "document.querySelector('[data-testid=stop-button]').remove()");
+      const dashboard=async()=>{
+        const t=await call("Target.createTarget",{url:"chrome-extension://"+w.id+"/dashboard.html"});
+        return (await call("Target.attachToTarget",{targetId:t.targetId,flatten:true})).sessionId;
+      };
+      let panel=await dashboard();
+      const ui=expr=>evaluate(panel,expr);
+      const click=id=>ui("document.getElementById("+JSON.stringify(id)+").click()");
+      const set=(id,value)=>ui("document.getElementById("+JSON.stringify(id)+").value="+JSON.stringify(value));
+      const action=op=>ui("document.querySelector('[data-adaptive="+op+"]').click()");
+      const phase=text=>waitFor(()=>ui("document.getElementById('adaptive-state').textContent.includes("+JSON.stringify(text)+")"),text);
+      await phase("no adaptive session"); await click("tab-adaptive");await click("adaptive-enabled");await action("settings");
+      await waitFor(()=>ui("!document.querySelector('[data-adaptive=start]').hidden && !document.querySelector('[data-adaptive=start]').disabled"),"pilot enabled");
+      await action("start");await phase("Requested INSTANT");
+      async function prepare(mode) {
+        await set("adaptive-observed",mode);await click("adaptive-check");await action("prepare");
+        await waitFor(()=>ui("!document.getElementById('adaptive-message').hidden"),"prepared message displayed");
+        return ui("document.getElementById('adaptive-prepared').value");
+      }
+      assert.match(await prepare("INSTANT"),/Start Logic Mode/);
+      assert.equal((await send({type:"START_LOGIC",message:"Continue",limit:20})).error,true);
+      assert.equal(await evaluate(page,"window.fixtureSends"),0);
+      await click("adaptive-check");await action("delivered");await phase("Waiting for a completed response");
+      await set("adaptive-input","Fixture completed.\n[[LOGIC:SUMMARY: Conflicting checks.]]\n[[LOGIC:CONTINUE:HIGH]]");
+      await click("adaptive-check");await action("output");await phase("Requested HIGH");
+      const q=await send({type:"DB_SNAPSHOT"});
+      const append=await send({type:"DB_EXECUTE",action:"queue_append",commandId:"adaptive-fixture-queue",
+        target:{instanceId:q.instanceId,url:q.url,revision:q.revision},payload:{text:"Verify fixture only"}});
+      assert.equal(append.ok,true,JSON.stringify(append));
+      await click("refresh");
+      await waitFor(()=>ui("document.getElementById('queue-pending').textContent.includes('Verify fixture only')"),"queued instruction reflected in dashboard");
+      const prepared=await prepare("HIGH");
+      assert.match(prepared,/Owner-confirmed selection: HIGH/);assert.match(prepared,/Verify fixture only$/);
+      await call("Page.reload",{},panel);await phase("Check whether the prepared message was sent");
+      const oldWorker=w.targetId;
+      await evaluate(w.sessionId,"setTimeout(()=>chrome.runtime.reload(),50);true");
+      await waitFor(async()=>{w=await worker();return w.targetId!==oldWorker;}, "reloaded extension worker");
+      panel=await dashboard();await phase("Check whether the prepared message was sent");
+      assert.equal(await ui("document.getElementById('adaptive-prepared').value"),"");
+      assert.equal(await evaluate(page,"window.fixtureSends"),0);
+      const downloads=path.join(dir,"downloads");fs.mkdirSync(downloads);
+      await call("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:downloads});
+      await set("adaptive-passphrase","invented test passphrase");await click("adaptive-backup");
+      const exportName=await waitFor(()=>fs.readdirSync(downloads).find(name=>name.endsWith(".encrypted.json")),"encrypted recovery download");
+      const envelope=JSON.parse(fs.readFileSync(path.join(downloads,exportName),"utf8"));
+      const phases=await ui("SettingsBackup.decryptBackup("+JSON.stringify(envelope)+",'invented test passphrase').then(b=>Object.values(b.records.adaptiveLogicV1.sessions).map(s=>s.phase))");
+      assert.deepEqual(phases,["uncertain"]);
+      const exit=once(browser,"exit");
+      await call("Browser.close");await exit;cdp.close();
+      fs.rmSync(path.join(profile,"DevToolsActivePort"),{force:true});
+      await launchFixtureBrowser();w=await worker();
+      const ledger=await evaluate(w.sessionId,"AdaptiveWorker.read()");
+      assert.equal(ledger.enabled,true);assert.equal(ledger.sessions[0].phase,"uncertain");
+      assert.equal(ledger.sessions[0].selected,"HIGH");assert.equal(ledger.sessions[0].count,0);
+      console.log("PASS: real extension owner-assisted startup and High request, legacy dispatch fence, encrypted recovery download, dashboard and extension reload without replay, and durable uncertainty across a full Chromium restart.");
+      return;
+    }
     // Start a loop while a simulated response is still streaming; no send can occur.
-    const started=await send({type:"START_LOGIC",message:"Continue",limit:25,rolloverEnabled:true});assert.equal(started.running,true);
+    let started;
+    await waitFor(async()=>{started=await send({type:"START_LOGIC",message:"Continue",limit:25,rolloverEnabled:true});return !started.detail.startsWith("Checking the previous run");},"initial recovery check");
+    assert.equal(started.running,true,JSON.stringify(started));
     const {targetId:settingsTarget}=await call("Target.createTarget",{url:`chrome-extension://${w.id}/options.html`});
     const {sessionId:settingsPage}=await call("Target.attachToTarget",{targetId:settingsTarget,flatten:true});
     const schedule=await waitFor(()=>evaluate(settingsPage,`chrome.runtime.sendMessage({type:"HB_SAVE",tabId:${tabId},configuration:{kind:"interval",intervalMinutes:60,timeZone:"UTC",prompt:"Invented scheduled check",message:"Continue",limit:25,rolloverEnabled:true}})`),"save fixture heartbeat");
