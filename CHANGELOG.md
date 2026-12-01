@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.0 beta 1
+
+- Added per-chat automatic reasoning to Logic Mode. Threadlamp verifies the visible five-position picker, then sends the configured continuation with the next queued instruction. Unknown settings and unconfirmed changes hold the send.
+
 ## 1.22.1 beta 1
 
 - Adaptive enrollment now applies to the selected conversation. Other agents continue sending automatic follow-ups and running scheduled heartbeats. Explicit account-wide resource holds still apply.

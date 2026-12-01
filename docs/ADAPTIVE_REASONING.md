@@ -1,8 +1,14 @@
 # Adaptive Logic Mode
 
-The **Reasoning** tab in Threadlamp 1.22.1 beta 1 lets you review the effort requested for the next response, select that effort in ChatGPT, and prepare one continuation. Existing profiles start with the feature off. A new adaptive conversation, a replacement conversation and a fresh heartbeat each begin in Instant. High is the ceiling. The assistant requests a level according to the work ahead. Threadlamp applies the renewal rules and your holds.
+## Automatic Logic Mode
 
-## Run one conversation
+In the local dashboard, select a saved conversation and open **Reasoning**. Under **Profile settings and usage observations**, enable **Allow per-chat adaptive enrollment** and save. Choose **Enable automatic reasoning for this chat**, then **Start Logic Mode**. Use **Resume Logic Mode** to read a completed response that already has a Logic control. Enabling automatic reasoning alone sends nothing.
+
+A new cycle starts at Instant. When a completed response ends with `[[LOGIC:CONTINUE:MEDIUM]]` or `[[LOGIC:CONTINUE:HIGH]]`, Threadlamp opens that chat’s visible picker, selects the requested level and sends the configured follow-up, including the next queued instruction. The slider must settle on the matching numbered level and the closed control must show that level at Send. If the picker is above High, ambiguous or unresponsive, inspect the banner and resume after resolving it. An explicit pause or a request for user input still holds the chat. Use the regular dashboard or popup controls to operate the run.
+
+Each conversation is enrolled separately. To switch an existing assisted session, first reconcile any prepared message. Stop the assisted session at a reviewed boundary, then enable automatic reasoning for that chat. To return to ordinary Logic Mode, stop the automatic run and choose **Turn off automatic reasoning for this chat**.
+
+## Owner-assisted sessions
 
 1. Choose a conversation in the **local extension dashboard**. Open **Reasoning → Profile settings and usage observations**. Enable **Allow per-chat adaptive enrollment**. Start or Upgrade applies to the selected conversation. Other agents continue their automatic follow-ups and scheduled heartbeats. The separate all-chat resource holds apply across the profile.
 2. Choose **Start in Instant** for a new assignment, or **Upgrade current task in Instant** at a reviewed boundary of an existing assignment. Resolve existing input, delivery or recovery holds first. Review the current chat and select Instant in ChatGPT.
@@ -51,4 +57,4 @@ The panel shows the requested next level, the last owner-confirmed selection and
 
 You can enter a percentage from an official usage meter, its category, whether it means used or remaining, and the reset time if known. Observations older than one hour are marked stale. Without an entry the panel shows **Allowance unknown**. Choose **Provider limit reached** to hold managed work.
 
-This release provides the owner-assisted workflow. Automatic extraction and picker control for the adaptive workflow require a documented, authorized integration. The API reasoning guide describes API requests. [OpenAI Terms of Use](https://openai.com/policies/terms-of-use/) · [OpenAI API reasoning guide](https://developers.openai.com/api/docs/guides/reasoning/)
+The automatic workflow uses the visible five-position ChatGPT picker. Its confirmation describes the setting shown in that chat. [OpenAI Terms of Use](https://openai.com/policies/terms-of-use/) · [OpenAI API reasoning guide](https://developers.openai.com/api/docs/guides/reasoning/)

@@ -1,6 +1,6 @@
 # Logic Mode protocol
 
-Threadlamp 1.22.1 beta 1 supports the classic controls below and the optional adaptive-v1 protocol. In an enrolled chat, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. The local Reasoning dashboard prepares each adaptive message for owner submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
+Threadlamp 1.23.0 beta 1 supports the classic controls below and the optional adaptive-v1 protocol. In an enrolled chat, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. Automatic Logic Mode verifies the visible effort before sending. Owner-assisted sessions keep manual submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
 
 ## Activation and response format
 

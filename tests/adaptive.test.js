@@ -52,7 +52,8 @@ function fixture() {
   const current=async()=>(await read()).sessions.find(s=>s.key===key());
   const output=text=>act("output",{text});
   const submit=async(mode)=>{const r=await act("prepare",{observed:mode});await act("delivered");return r.prepared;};
-  return {diagnostics:()=>context.AdaptiveWorker.diagnostics(),scheduled:(schedule,slot)=>context.AdaptiveWorker.scheduled(schedule,slot),backup:()=>context.AdaptiveWorker.backup(),act,read,key,snap,target,restart,settings,current,output,submit,store:()=>store,advance:ms=>now+=ms,fail:b=>failWrite=b};
+  return {permission:(url=target.url,tabId=target.tabId)=>context.AdaptiveWorker.permission(url,tabId),
+    transfer:(rollover,tab)=>context.AdaptiveWorker.transferAutomatic(rollover,tab),diagnostics:()=>context.AdaptiveWorker.diagnostics(),scheduled:(schedule,slot)=>context.AdaptiveWorker.scheduled(schedule,slot),backup:()=>context.AdaptiveWorker.backup(),act,read,key,snap,target,restart,settings,current,output,submit,store:()=>store,advance:ms=>now+=ms,fail:b=>failWrite=b};
 }
 test("startup, explicit renewal, grace, expiry and counters survive worker restarts",async()=>{
   const f=fixture(); await f.settings();await f.act("start");
@@ -205,4 +206,25 @@ test("enrollment leaves other heartbeats alone, including in the same project",a
   await f.settings({enabled:false});
   assert.equal(await f.scheduled(other,123),false);
   assert.equal(await f.scheduled(f.target,123),true);
+});
+
+test("automatic reasoning belongs to the saved chat and carries through a confirmed project handoff",async()=>{
+  const f=fixture(); await f.settings();await f.act("automatic");
+  assert.equal((await f.permission()).held,false);
+  assert.equal((await f.permission(f.target.url,99)).held,true);
+  assert.equal((await f.permission(address("another"),99)).automatic,false);
+  await f.settings({resource:"instant"});assert.deepEqual(Array.from((await f.permission()).modes),["INSTANT"]);
+  await f.settings({enabled:false});assert.equal((await f.permission()).held,true);
+  f.restart();await f.settings();assert.equal((await f.permission()).automatic,true);
+  const destination={url:address("new"),id:42};
+  await f.transfer({sourceUrl:f.target.url,sourceTabId:42},destination);
+  assert.equal((await f.permission()).held,true);
+  assert.equal((await f.permission(destination.url,42)).automatic,true);
+  f.target.url=destination.url; await f.act("disable_automatic");
+  assert.equal((await f.permission()).automatic,false);assert.equal((await f.permission()).held,false);
+});
+test("switching to automatic reasoning preserves outstanding manual deliveries and input holds",async()=>{
+  const f=fixture();await f.settings();await f.act("start");await f.act("prepare",{observed:"INSTANT"});
+  await assert.rejects(f.act("automatic"),/Resolve/);
+  await f.act("delivered");await f.output("[[LOGIC:USER_INPUT]]");await assert.rejects(f.act("automatic"),/Resolve/);
 });

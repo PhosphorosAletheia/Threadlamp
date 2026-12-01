@@ -821,6 +821,7 @@ async function prepareLogicRolloverLocked(request, sender) {
     projectSegment,
     projectHomeUrl,
     previousTitle,
+    automaticEffort:globalThis.AdaptiveWorker ? (await AdaptiveWorker.permission(sourceUrl,sender.tab.id)).automatic : false,
     message,
     queuedPrompt,
     queuedPrompts: queuedPrompts.map(({id, text}) => ({id, text})),
@@ -892,6 +893,11 @@ function completeLogicRollover(request, sender) {
     }
     if (request.type === "LOGIC_ROLLOVER_CHECK") {
       if (rollover.completed) throw new Error("This handoff was already completed. It cannot send another startup.");
+      if (rollover.automaticEffort) {
+        const policy=await AdaptiveWorker.permission(rollover.sourceUrl,rollover.sourceTabId);
+        if (!policy.automatic || policy.held || !policy.modes.includes("INSTANT"))
+          throw new Error("The source chat has put automatic reasoning on hold.");
+      }
       return { ok: true };
     }
     if (!rollover.completed) {
@@ -900,6 +906,7 @@ function completeLogicRollover(request, sender) {
       await setPendingRollovers(pending);
       if (typeof HeartbeatScheduler !== "undefined") await HeartbeatScheduler.transfer(rollover, sender.tab);
       if (typeof ServerLinkWorker !== "undefined") await ServerLinkWorker.transfer(rollover, sender.tab);
+      if (rollover.automaticEffort) await AdaptiveWorker.transferAutomatic(rollover, sender.tab);
       rollover.completed = true;
       await setPendingRollovers(pending);
     }

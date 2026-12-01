@@ -29,13 +29,13 @@
     }
     session=db.sessions.find(s=>s.key===agent.adaptiveKey || s.url===agent.url &&
       (s.tabId===agent.tabId || /\/c\//.test(agent.url) && !agent.url.includes("local-chatgpt")));
-    const state=session, now=Date.now();
+    const state=session, automatic=state?.automatic === true, now=Date.now();
     const policyHold = ["paused","provider_limit"].includes(db.resource);
-    const counts=Object.fromEntries(["INSTANT","MEDIUM","HIGH","UNKNOWN"].map(m=>[m,db.sessions.filter(s=>s.selected===m).length]));
+    const counts=Object.fromEntries(["INSTANT","MEDIUM","HIGH","UNKNOWN"].map(m=>[m,db.sessions.filter(s=>!s.automatic && s.selected===m).length]));
     $("adaptive-overview").textContent=(policyHold ? "Profile hold ("+db.resource+"). " : db.enabled ? "" : "Adaptive enrollment disabled. ") + Object.entries(counts).map(([m,n])=>m+" "+n).join(" · ") + " · Pending "+db.sessions.filter(s=>s.pending).length+
-      " · Held "+db.sessions.filter(s=>s.paused || ["input","uncertain","protocol","stopped"].includes(s.phase) || s.selected==="ABOVE_CEILING" || !db.enabled || ["paused","provider_limit"].includes(db.resource)).length+
+      " · Automatic "+db.sessions.filter(s=>s.automatic).length+" · Assisted holds "+db.sessions.filter(s=>!s.automatic && (s.paused || ["input","uncertain","protocol","stopped"].includes(s.phase) || s.selected==="ABOVE_CEILING" || !db.enabled || ["paused","provider_limit"].includes(db.resource))).length+
       " · Elevated for 3+ turns "+db.sessions.filter(s=>s.streak>=3).length;
-    $("adaptive-state").textContent= state ? [
+    $("adaptive-state").textContent= automatic ? "Automatic reasoning is enabled for this conversation. " + (agent.selectedEffort ? "Picker: "+agent.selectedEffort+". " : "") + (agent.detail || "Ready for Logic Mode.") : state ? [
       state.paused ? "Paused by owner" : phaseText[state.phase], "Baseline Instant. Selected "+state.selected+
         (state.observedAt ? " (owner confirmed "+stamp(state.observedAt)+")" : "")+". Backend effort unknown.",
       "Requested "+(state.pending?.target || "none")+" · Omitted renewals "+state.omissions+" · Elevated streak "+state.streak+" · Total elevated "+state.elevated,
@@ -61,7 +61,15 @@
     }
     const active=db.enabled && !["paused","provider_limit"].includes(db.resource) && !state?.paused;
     const permitted=active && !agent.running && !agent.paused && !agent.error && !agent.generating;
+    const manual=$("adaptive-manual");
+    manual.hidden=automatic;
+    if (state && !automatic && !manual.dataset.session) {manual.open=true;manual.dataset.session=state.key;}
+    if (!state) delete manual.dataset.session;
+    $("adaptive-run").hidden=!automatic || state.tabId!==agent.tabId;
     const phases = {
+      automatic:(!automatic || state.tabId!==agent.tabId) && db.enabled && !policyHold && !agent.running && !agent.paused && !agent.generating && !agent.hasDraft && !agent.error && /\/c\//.test(agent.url) &&
+        (!state || automatic || state.phase==="stopped" || state.phase==="selection" && ["start","upgrade"].includes(state.pending?.kind)),
+      disable_automatic:automatic && state.tabId===agent.tabId && !agent.running && !agent.generating && !agent.hasDraft,
       start:(!state || state.phase==="stopped") && db.enabled && !agent.running && !agent.paused && !agent.error && !agent.generating, upgrade:!state && permitted, rollover:!state && permitted,
       bind:!state && /\/c\//.test(agent.url), pause:state && !state.paused, decline:state?.phase==="selection" && !state.paused,
       stop:state && !["stopped","transferred"].includes(state.phase),resume:state?.paused && !["stopped","transferred"].includes(state.phase),
@@ -122,7 +130,7 @@
         const r=await submit("DB_ADAPTIVE",{payload,target,revision:rev});
         if(bound===signature) {
           $("adaptive-input").value="";$("adaptive-check").checked=false;$("adaptive-observed").value="";
-          $("adaptive-feedback").textContent=r.prepared ? "Verify the mode once more and submit this message in the selected chat." : "Saved.";
+          $("adaptive-feedback").textContent=op==="automatic" ? "Automatic reasoning enabled. Start or resume Logic Mode for this chat." : r.prepared ? "Verify the mode once more and submit this message in the selected chat." : "Saved.";
           displayed=r.prepared ? {rev:r.adaptive.revision} : null;
           $("adaptive-prepared").value=r.prepared || "";
           render(r.adaptive,agent);

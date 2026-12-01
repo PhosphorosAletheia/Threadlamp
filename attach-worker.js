@@ -4,7 +4,7 @@
 (() => {
   "use strict";
   const pending = new Map();
-  const files = ["server-link.js", "diagnostics-schema.js", "queue-client.js", "content.js"];
+  const files = ["server-link.js", "diagnostics-schema.js", "queue-client.js", "adaptive.js", "content.js"];
   const supported = value => {
     try { const url = new URL(value); return url.protocol === "https:" && ["chatgpt.com", "chat.openai.com"].includes(url.hostname); }
     catch { return false; }

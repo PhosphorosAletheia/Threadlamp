@@ -82,7 +82,7 @@ SPDX-License-Identifier: MPL-2.0 -->
             <div id="adaptive-local">
               <details><summary>Profile settings and usage observations</summary>
                 <label><input type="checkbox" id="adaptive-enabled"> Allow per-chat adaptive enrollment</label>
-                <p>Choose Start or Upgrade to enroll the selected chat. Other agents keep their automatic follow-ups and heartbeats.</p>
+                <p>Save these settings, then choose Enable automatic reasoning for this chat.</p>
                 <label><input type="checkbox" id="adaptive-MEDIUM"> Permit Medium</label><label><input type="checkbox" id="adaptive-HIGH"> Permit High</label>
                 <label>Resource policy <select id="adaptive-resource"><option value="normal">Use permitted modes</option><option value="instant">Instant only</option><option value="paused">Pause all managed chats</option><option value="provider_limit">Provider limit reached (all chats)</option></select></label>
                 <button type="button" data-adaptive="settings">Save profile settings</button>
@@ -90,14 +90,17 @@ SPDX-License-Identifier: MPL-2.0 -->
                 <button type="button" data-adaptive="quota">Record current observation</button>
                 <label>Recovery export passphrase (12 or more characters)<input type="password" id="adaptive-passphrase" autocomplete="new-password"></label>
                 <button type="button" id="adaptive-backup">Download encrypted recovery copy</button></details>
-              <label>Mode you see in this chat <select id="adaptive-observed"><option value="">Select observed setting</option><option>INSTANT</option><option>MEDIUM</option><option>HIGH</option><option value="ABOVE_CEILING">Extra High or Pro</option><option>UNKNOWN</option></select></label>
+              <button type="button" data-adaptive="automatic">Enable automatic reasoning for this chat</button>
+              <div id="adaptive-run" hidden><button form="run-form" data-action="start_logic">Start Logic Mode</button> <button form="run-form" data-action="resume_logic">Resume Logic Mode</button></div>
+              <button type="button" data-adaptive="disable_automatic">Turn off automatic reasoning for this chat</button>
+              <details id="adaptive-manual"><summary>Owner-assisted controls</summary><label>Mode you see in this chat <select id="adaptive-observed"><option value="">Select observed setting</option><option>INSTANT</option><option>MEDIUM</option><option>HIGH</option><option value="ABOVE_CEILING">Extra High or Pro</option><option>UNKNOWN</option></select></label>
               <label>Completed assistant response or its final control lines, or task for a new heartbeat<textarea id="adaptive-input" maxlength="100000" rows="4"></textarea></label>
               <label><input type="checkbox" id="adaptive-check"> I verified this chat, its latest completed turn and the action I am confirming.</label>
               <div class="actions"><button type="button" data-adaptive="start">Start in Instant</button> <button type="button" data-adaptive="upgrade">Upgrade current task in Instant</button> <button type="button" data-adaptive="observe">Record selected mode</button> <button type="button" data-adaptive="output">Read completed control</button> <button type="button" data-adaptive="prepare">Confirm mode and prepare message</button> <button type="button" data-adaptive="delivered">I verified delivery</button> <button type="button" data-adaptive="unsent">I verified it was never sent</button> <button type="button" data-adaptive="answered">I supplied the requested input</button> <button type="button" data-adaptive="due">Prepare due status check</button> <button type="button" data-adaptive="heartbeat">Start next heartbeat in Instant</button> <button type="button" data-adaptive="decline">Decline request</button> <button type="button" data-adaptive="pause">Pause adaptive work</button> <button type="button" data-adaptive="resume">Resume adaptive work</button> <button type="button" data-adaptive="stop">Stop adaptive work</button></div>
               <details><summary>Continue in a new chat</summary><label>Source conversation <select id="adaptive-source"></select></label>
                 <button type="button" data-adaptive="rollover">Transfer source checkpoint and queue</button><button type="button" data-adaptive="bind">Bind landing-page submission to this saved chat</button></details>
               <div id="adaptive-message" hidden><label>Message to submit in ChatGPT<textarea id="adaptive-prepared" rows="7" readonly></textarea></label></div>
-              <p id="adaptive-feedback" role="status"></p>
+              </details><p id="adaptive-feedback" role="status"></p>
             </div>
             <p id="adaptive-quota-view"></p><details><summary>Recent reasoning decisions</summary><pre id="adaptive-history"></pre></details>
           </section>

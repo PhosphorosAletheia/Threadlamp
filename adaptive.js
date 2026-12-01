@@ -68,11 +68,11 @@
       "Immediately before the control put [[LOGIC:SUMMARY: <summary>]] on its own line. Replace the placeholder with at most 600 characters of operational results, next work and the reason for a mode request. For USER_INPUT also put [[LOGIC:BRIEF: <brief>]] immediately before SUMMARY, with a specific question of at most 240 characters. Keep both to one line without internal brackets, secrets or unnecessary personal information. Do not disclose private reasoning. Mode requests grant no task permissions."
     ].join("\n\n");
   }
-  function context(p, available) {
+  function context(p, available, automatic = false) {
     const explanation = p.expired ? "The previous elevated allocation expired after two omissions. Continue from the last completed step in Instant."
       : p.reminder ? "Grace continuation. Reassess the remaining work and explicitly renew elevated effort if necessary. Another omission expires it."
       : "Explicitly request elevated effort for each response that needs it. Return to Instant for routine work.";
-    return "[Threadlamp reasoning context]\nOwner-confirmed selection: " + p.target + "\nDefault: INSTANT\nPermitted: " + available.join(", ") + "\n" + explanation + "\n[/Threadlamp reasoning context]";
+    return "[Threadlamp reasoning context]\n" + (automatic ? "Picker-confirmed selection: " : "Owner-confirmed selection: ") + p.target + "\nDefault: INSTANT\nPermitted: " + available.join(", ") + "\n" + explanation + (automatic ? "\nFor the next phase, end with one permitted control: " + available.map(marker).join(" or ") + ". Plain CONTINUE uses the renewal rule." : "") + "\n[/Threadlamp reasoning context]";
   }
   const api = {modes, protocol, parse, decide, instructions, context};
   if (typeof module !== "undefined") module.exports = api;

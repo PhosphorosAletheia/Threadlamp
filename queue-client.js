@@ -153,7 +153,8 @@ globalThis.ThreadlampDispatchPolicy = class {
     try {
       const result=await chrome.runtime.sendMessage({type:"AD_POLICY", url});
       if(epoch===this.epoch && result?.ok && url===window.location.href)
-        this.permit={url,held:result.held!==false,enrolled:result.enrolled===true,queueable:result.queueable===true};
+        this.permit={url,held:result.held!==false,enrolled:result.enrolled===true,queueable:result.queueable===true,
+          automatic:result.automatic===true, modes:result.modes || []};
     } catch { /* A missing worker holds legacy sends. */ }
     finally {if(epoch===this.epoch) this.requesting=null;}
   }
@@ -164,6 +165,6 @@ globalThis.ThreadlampDispatchPolicy = class {
     return true;
   }
   enrolled(url) {return !this.fenced && this.permit?.url===url && this.permit.enrolled;}
-  queueable(url) {return this.enrolled(url) && this.permit.queueable;}
+  queueable(url) {return !this.fenced && this.permit?.url===url && this.permit.queueable && (this.permit.enrolled || this.permit.automatic && !this.permit.held); }
   close() {this.epoch++;chrome.runtime.onMessage.removeListener(this.listener);}
 };

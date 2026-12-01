@@ -24,7 +24,7 @@
     catch { disposeController(); return false; }
     return true;
   }
-  const adaptiveNotice = "Adaptive Logic Mode uses owner-confirmed messages. Open the Reasoning tab in the dashboard.";
+  const adaptiveNotice = "Automatic sending is on hold for this tab. Check the conversation and profile settings in the dashboard’s Reasoning tab.";
   const dispatchPolicy = new ThreadlampDispatchPolicy(() => {
     if (!controllerLive()) return;
     if (queueStore.loaded && !queueStore.error && queueStore.url === window.location.href)
@@ -1222,6 +1222,10 @@ ${LOGIC_START_PROMPT}
   }
 
   function parseLogicDirective(text) {
+    if (automaticEffort()) {
+      const c = AdaptiveLogic.parse(text);
+      return {flag:({input:"user_input", invalid:"missing"})[c.kind] || c.kind, effort:c.mode, waitMinutes:c.minutes};
+    }
     const trimmed = String(text || "")
       .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
       .trim();
@@ -1284,7 +1288,7 @@ ${LOGIC_START_PROMPT}
   function classifyLogicResponse(response) {
     const directive = parseLogicDirective(response?.text);
     const adaptiveMarker = /\[\[LOGIC:CONTINUE:/i.test(response?.text || "");
-    const generatedImageFallback = !adaptiveMarker && directive.flag === "missing"
+    const generatedImageFallback = !automaticEffort() && !adaptiveMarker && directive.flag === "missing"
       && responseHasGeneratedImage(response);
 
     return {
@@ -1355,7 +1359,9 @@ ${LOGIC_START_PROMPT}
     const waiting = state.running && state.mode === "logic" && state.logicPhase === "waiting_user"
       && !state.paused && !state.error && serverInputWait?.runId === state.runId
       && !inputWaitHasReply(user, serverInputWait);
-    return { ...publicStatus(), contentVersion:controllerVersion, projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
+    const selectedEffort = dispatchPolicy.permit?.automatic && !dispatchPolicy.held(window.location.href)
+      ? pickerText(findThinkingControl(composer)).toUpperCase() : "";
+    return { ...publicStatus(), selectedEffort: ["INSTANT","MEDIUM","HIGH"].includes(selectedEffort) ? selectedEffort : "", contentVersion:controllerVersion, projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
       revision: String(dashboardRevision), message: state.message || "Continue", limit: state.limit || 5,
       queueReady: queueStore.loaded && !queueStore.error, hasDraft: draft, generating, queuedPrompt: queuedPrompts[0]?.url === window.location.href ? queuedPrompts[0].text : "", queueNote: queuedPromptNote,
       queuedPrompts: queuedPrompts.filter(item => item.url === window.location.href).map(({id, text, held}) => ({id, text, held:!!held, preparing: queuedPromptInFlight?.id === id})),
@@ -2184,7 +2190,7 @@ ${LOGIC_START_PROMPT}
       false,
       buildRolloverPrompt(previousTitle, pending.sourceUrl),
       `Sending the continuation and Logic Mode instructions for “${previousTitle}”…`,
-      { previousTitle, failureId: pending.requestId, projectSegment: pending.projectSegment, sourceUrl: pending.sourceUrl }
+      { previousTitle, failureId: pending.requestId, projectSegment: pending.projectSegment, sourceUrl: pending.sourceUrl, automaticEffort:pending.automaticEffort === true }
     );
   }
 
@@ -2686,6 +2692,142 @@ ${LOGIC_START_PROMPT}
     if (!await wait(() => closed() && pickerText(trigger()) === "pro", "The model menu did not close with Pro selected.")) return false;
     recordDiagnostic("thinking_verified", {gpt6ProVerified:true});
     return true;
+  }
+
+  function automaticEffort() {
+    return dispatchPolicy.permit?.url === window.location.href && dispatchPolicy.permit.automatic ||
+      Boolean(state.running && runOwnership?.runId === state.runId && (runOwnership.automaticHandoff || runOwnership.automatic));
+  }
+
+  function effortModes() {
+    requireLegacyDispatch();
+    const available = dispatchPolicy.permit?.modes;
+    if ((!dispatchPolicy.permit?.automatic && !runOwnership?.automaticHandoff) || !Array.isArray(available) || !available.includes("INSTANT")) throw new Error("Automatic reasoning is on hold. Review the profile settings.");
+    return available;
+  }
+
+  function nextEffort(requested, response, user, fresh = false) {
+    // Recover the last allocation from our most recent ordinary continuation.
+    // Queued instructions and server events follow this block; ignore them.
+    const boundary = String(user?.text || "").split(/Additional instructions from the user for this round:|\[Threadlamp server notification\]/)[0];
+    const matches = [...boundary.matchAll(/\[Threadlamp reasoning context\]\s+Picker-confirmed selection: (INSTANT|MEDIUM|HIGH)\s+Default: INSTANT\s+Permitted: [A-Z, ]+\s+([\s\S]*?)\[\/Threadlamp reasoning context\]/g)];
+    const prior = !fresh && matches.length === 1 ? matches[0] : null;
+    const decision = AdaptiveLogic.decide({selected:prior?.[1] || "INSTANT", omissions:prior?.[2].startsWith("Grace continuation.") ? 1 : 0,
+      control:{kind:"continue",mode:requested || null}, available:effortModes(), adapter:"PICKER"});
+    if (!["KEEP","SELECT_THEN_CONTINUE"].includes(decision.action)) throw new Error("The requested effort is unavailable under the current reasoning settings.");
+    return {...decision,response};
+  }
+
+  function verifiedEffort(menu) {
+    if (!menu) return null;
+    const sliders = [...menu.querySelectorAll("[role='slider'],input[type='range']")].filter(isVisible);
+    const labels = [...menu.querySelectorAll("[role='status']")].filter(isVisible);
+    if (sliders.length !== 1 || labels.length !== 1) return null;
+    const slider = sliders[0];
+    const native = slider.matches("input[type=range]");
+    const min = slider.getAttribute("aria-valuemin") ?? (native ? slider.min : null);
+    const max = slider.getAttribute("aria-valuemax") ?? (native ? slider.max : null);
+    const value = slider.getAttribute("aria-valuenow") ?? (native ? slider.value : null);
+    if (!buttonIsEnabled(slider) || min !== "0" || max !== "4") return null;
+    if (!/^[0-2](?:\.0+)?$/.test(value)) return null;
+    const index = Number(value), mode = AdaptiveLogic.modes[index];
+    return pickerText(labels[0]) === mode.toLowerCase() + ", " + (index+1) + " of 5." ? {slider,index,mode,native} : null;
+  }
+
+  function automaticEffortGuard(runId, target, assistant) {
+    const url = window.location.href, user = latestMessageSnapshot("user");
+    let verified = false, release, lockDeadline = 0;
+    function unlock() {
+      release?.();
+      release = null;
+    }
+    // The control is tab-local, but the provider can share picker preferences
+    // across tabs. Hold the same-origin lock from observation through click.
+    async function lock() {
+      const until = Date.now() + SEND_ENABLE_TIMEOUT_MS;
+      while (Date.now() < until) {
+        const acquired = await new Promise((resolve,reject) => {
+          navigator.locks.request("threadlamp-thinking-effort", {ifAvailable:true}, token => {
+            if (!token) { resolve(false); return; }
+            return new Promise(done => {
+              const timeout = setTimeout(unlock, SEND_ENABLE_TIMEOUT_MS * 3);
+              lockDeadline = Date.now() + SEND_ENABLE_TIMEOUT_MS * 3;
+              release = () => {clearTimeout(timeout);done();};
+              resolve(true);
+            });
+          }).catch(reject);
+        });
+        if (acquired) return;
+        await sleep(POLL_MS);
+      }
+      throw new Error("Another chat is changing thinking effort. Resume after its selection finishes.");
+    }
+    function sameTurn(role, expected) {
+      const now = latestMessageSnapshot(role);
+      return now.element === expected.element && now.text === expected.text;
+    }
+    function check(composer, draft) {
+      requireController();
+      if (!release || Date.now() >= lockDeadline || !state.running || state.runId !== runId || state.paused || state.error || window.location.href !== url ||
+          findComposer() !== composer || !composerDraftMatches(composer,draft) || isGenerating() ||
+          !sameTurn("user",user) || !sameTurn("assistant",assistant) ||
+          !automaticEffort() || !effortModes().includes(target)) {
+        throw new Error("The chat, response, draft, or permitted effort changed. Automatic reasoning stopped.");
+      }
+    }
+    const closed = control => control?.getAttribute("aria-expanded") === "false" && !visibleThinkingMenus().length;
+    function confirmed(composer,draft) {
+      check(composer,draft);
+      const control = findThinkingControl(composer);
+      if (!release || Date.now() >= lockDeadline || !verified || !closed(control) || pickerText(control) !== target.toLowerCase())
+        throw new Error("The chat's thinking effort changed before Send. Review the picker before resuming.");
+      return true;
+    }
+    async function select(composer,draft) {
+      if (verified) return confirmed(composer,draft);
+      await lock();
+      check(composer,draft);
+      const trigger = () => findThinkingControl(composer);
+      if (!closed(trigger())) throw new Error("Could not identify a closed thinking-effort picker for this composer.");
+      trigger().click();
+      const menu = () => modelMenu(trigger());
+      const wait = async (read, message) => {
+        const deadline = Date.now() + SEND_ENABLE_TIMEOUT_MS;
+        do {
+          check(composer,draft);
+          const result = read();
+          if (result) return result;
+          await sleep(80);
+        } while (Date.now() < deadline);
+        throw new Error(message);
+      };
+      let current = await wait(() => verifiedEffort(menu()), "Could not confirm Instant, Medium, or High on the five-position picker. Review the current effort.");
+      const index = AdaptiveLogic.modes.indexOf(target);
+      while (current.index !== index) {
+        const step = current.index < index ? 1 : -1, next = current.index + step;
+        const key = step > 0 ? "ArrowRight" : "ArrowLeft";
+        check(composer,draft);
+        current.slider.focus({preventScroll:true});
+        if (current.native) {
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;
+          setter.call(current.slider,String(next));
+          current.slider.dispatchEvent(new Event("input",{bubbles:true}));
+          current.slider.dispatchEvent(new Event("change",{bubbles:true}));
+        } else {
+          current.slider.dispatchEvent(new KeyboardEvent("keydown",{key,code:key,bubbles:true,cancelable:true}));
+          current.slider.dispatchEvent(new KeyboardEvent("keyup",{key,code:key,bubbles:true,cancelable:true}));
+        }
+        current = await wait(() => {
+          const level = verifiedEffort(menu());
+          return level?.index === next && level;
+        }, "The picker did not confirm the requested effort step. Automatic reasoning stopped before Send.");
+      }
+      menu().dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",code:"Escape",bubbles:true,cancelable:true}));
+      await wait(() => closed(trigger()) && pickerText(trigger()) === target.toLowerCase(), "The closed picker did not confirm the requested effort.");
+      verified = true;
+      return confirmed(composer,draft);
+    }
+    return {select,confirmed,unlock};
   }
 
   function setDetail(detail, error = false, retainNotice = false) {
@@ -3560,8 +3702,14 @@ ${LOGIC_START_PROMPT}
     includeQueuedPrompt = false,
     requireServerEvent = false,
     heartbeatHandoff = null,
-    inputDelivery = null
+    inputDelivery = null,
+    effortIntent = null
   ) {
+    // Share the existing sender, including its input, queue and delivery fences.
+    const picker = state.mode === "logic" && automaticEffort()
+      ? automaticEffortGuard(runId,effortIntent?.target || "INSTANT",effortIntent?.response || latestMessageSnapshot("assistant")) : null;
+    if (effortIntent && !picker) throw new Error("Automatic reasoning lost ownership of this conversation.");
+    if (picker && effortIntent) text += "\n\n" + AdaptiveLogic.context(effortIntent, effortModes(), true);
     const ownsInputDelivery = () => inputDelivery && inputDelivery === userInputDelivery && inputDelivery.runId === runId;
     if (state.logicPhase === "waiting_user" && !ownsInputDelivery()) {
       throw new Error("This agent is waiting for your reply. Automatic sending is blocked.");
@@ -3627,6 +3775,7 @@ ${LOGIC_START_PROMPT}
       if (requireServerEvent && !serverLease) return false;
       checkAddition("");
       if (sendGuard && !await sendGuard(composer, "")) return false;
+      if (picker) await picker.select(composer,"");
       if (!state.running || state.runId !== runId) return false;
       checkAddition("");
 
@@ -3689,12 +3838,14 @@ ${LOGIC_START_PROMPT}
         queuedPromptNote = "Queued prompt included in the send attempt. Check the chat if delivery fails.";
         updatePromptControls();
       }
+      requireController();
+      if (picker) picker.confirmed(findComposer(),text.trim());
       if (runOwnership?.runId === runId) runOwnership.submitted = { text, before: serverUser, deadline: Date.now() + SEND_ENABLE_TIMEOUT_MS };
       recordDiagnostic("send_attempt", {expectedLength:text.length, draftMatchesExpected:composerDraftMatches(findComposer(), text)});
-      requireController();
       clickAttempted = true;
       requireLegacyDispatch();
       sendButton.click();
+      picker?.unlock();
 
       const accepted = await waitWhileCurrent(
         runId,
@@ -3724,6 +3875,7 @@ ${LOGIC_START_PROMPT}
       if (addition) queuedPromptNote = "Extra instructions sent with the last automatic message.";
       return true;
     } finally {
+      picker?.unlock();
       try {
         if (serverLease) {
           const result = await serverMessage("SL_RESULT", { attemptId: serverLease.attemptId,
@@ -4155,6 +4307,7 @@ ${LOGIC_START_PROMPT}
     updateResume = null
   ) {
     bindRunOwnership(runId);
+    runOwnership.automaticHandoff = startupFailureContext?.automaticEffort === true;
     updateResumeContext = updateResume;
     let startupComplete = resume;
 
@@ -4163,6 +4316,10 @@ ${LOGIC_START_PROMPT}
     try {
       await dispatchPolicy.ready;
       requireLegacyDispatch();
+      runOwnership.automatic = automaticEffort();
+      if (automaticEffort() && !resume) {
+        startPrompt = startPrompt.replace(LOGIC_START_PROMPT, () => AdaptiveLogic.instructions(effortModes(), Boolean(startupFailureContext)));
+      }
       let previousUser;
       let response;
       let isResumedIdleTurn = null;
@@ -4208,6 +4365,7 @@ ${LOGIC_START_PROMPT}
               || snapshotChanged(latestMessageSnapshot("assistant"), assistantBeforeStart)) {
               throw new Error("A user message appeared in the new chat before the continuation could be sent. No additional prompt was sent.");
             }
+            if (startupFailureContext.automaticEffort) return true;
             return ensureHandoffModel(runId, composer, draft, rolloverUrl, startupFailureContext.projectSegment);
           } : null,
           true,
@@ -4232,8 +4390,17 @@ ${LOGIC_START_PROMPT}
             throw new Error("The continuation could not be verified in the new chat. Inspect it before resuming.");
           }
           if (!state.running || state.runId !== runId) return;
+          if (startupFailureContext.automaticEffort && !await waitWhileCurrent(runId, () =>
+            /^\/.*\/c\/[a-f0-9-]{36}\/?$/i.test(window.location.pathname), LOGIC_ROLLOVER_TRANSITION_TIMEOUT_MS)) {
+            throw new Error("The handoff was submitted. Its saved destination could not be verified.");
+          }
           const receipt = await confirmRolloverReceipt(runId, startupFailureContext.failureId);
           if (!receipt || !state.running || state.runId !== runId) return;
+          if (startupFailureContext.automaticEffort) {
+            await dispatchPolicy.refresh();
+            if (!dispatchPolicy.permit?.automatic) throw new Error("The new chat's automatic reasoning enrollment could not be verified.");
+            runOwnership.automaticHandoff = false;
+          }
           recordDiagnostic("handoff_complete");
           if (receipt.heartbeatSchedule) heartbeatSchedule = receipt.heartbeatSchedule;
           if (receipt.serverLinkTransfer) void bindServerDestination(runId, receipt.serverLinkTransfer, startPrompt);
@@ -4343,7 +4510,8 @@ ${LOGIC_START_PROMPT}
             runId,
             LOGIC_STATUS_PROMPT,
             `The ${formatWaitMinutes(directive.waitMinutes)} wait ended. Sending ${LOGIC_STATUS_PROMPT}…`,
-            null, Infinity, null, true
+            null, Infinity, null, true, false, null, null,
+            automaticEffort() ? nextEffort(null,response,previousUser) : null
           );
           if (!sent || state.runId !== runId) return;
 
@@ -4469,7 +4637,8 @@ ${LOGIC_START_PROMPT}
           } : resumeIdle ? () => {
             if (!sameIdleTurn()) throw new Error("The conversation changed after Resume. Inspect the latest response before continuing.");
             return true;
-          } : null, true
+          } : null, true, false, null, null,
+          automaticEffort() ? nextEffort(directive.effort, response, previousUser, resumeIdle) : null
         );
         if (!sent || state.runId !== runId) return;
 
@@ -4602,6 +4771,13 @@ ${LOGIC_START_PROMPT}
     if (reconnectRestoring && !state.running) return {...publicStatus(),error:true,detail:"Checking the previous run. Try again when recovery finishes."};
     if (state.running || reconnectRestoring) return publicStatus();
     if (queueStore.url && queueStore.url !== window.location.href) void queueStore.attach();
+
+    if (automaticEffort()) {
+      const assistant = latestMessageSnapshot("assistant");
+      if (assistant.element && AdaptiveLogic.parse(assistant.text).kind === "input" &&
+          !elementComesAfter(latestMessageSnapshot("user").element,assistant.element))
+        return {...publicStatus(),error:true,detail:"The agent is waiting for your reply. Resume Logic Mode to keep the input hold."};
+    }
 
     const cleanMessage = typeof message === "string" ? message.trim() : "";
     const cleanLimit = Number.parseInt(limit, 10);

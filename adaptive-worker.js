@@ -4,7 +4,7 @@
   const {modes, protocol, parse, decide, instructions, context} = AdaptiveLogic;
   const KEY = "adaptiveLogicV1";
   const GATE = "adaptiveDispatchPolicy";
-  const phases = ["selection","uncertain","output","wait","idle","input","protocol","stopped","transferred"];
+  const phases = ["selection","uncertain","output","wait","idle","input","protocol","stopped","transferred","automatic","released"];
   const check = (ok, message) => { if (!ok) throw new Error(message); };
   const fresh = () => ({protocol, revision:0, enabled:false, resource:"normal", available:[...modes], sessions:{}, quota:null});
   function validate(db) {
@@ -14,6 +14,7 @@
       db.sessions && typeof db.sessions === "object" && !Array.isArray(db.sessions), "Adaptive storage needs recovery. All adaptive actions are held.");
     for (const [key,s] of Object.entries(db.sessions)) {
       check(s?.key === key && phases.includes(s.phase) && [...modes,"UNKNOWN","ABOVE_CEILING"].includes(s.selected)
+        && (s.automatic === true ? s.phase==="automatic" && !s.paused && s.pending===null : s.phase!=="automatic")
         && [s.count,s.omissions,s.streak,s.elevated,s.limit].every(n => Number.isSafeInteger(n) && n >= 0)
         && s.limit > 0 && s.limit <= 1000 && s.count <= s.limit && s.omissions <= 1 && Array.isArray(s.history)
         && s.totals && ["renewals","transitions","reminders","expirations","protocolErrors","confirmationFailures"].every(k=>Number.isSafeInteger(s.totals[k]) && s.totals[k]>=0)
@@ -165,12 +166,15 @@
     try {
       const id = AdaptiveQueue.identity(url,tabId);
       session = db.sessions[id.key];
+      if (session?.phase==="released") session=null;
       if (!session && id.chat) {
         const landingKey=JSON.stringify([id.origin,id.project,"tab",tabId]);
         awaitingBind=db.sessions[landingKey]?.phase==="uncertain";
       }
     } catch { /* Other ChatGPT routes cannot own a session. */ }
-    return {held:globalHold(db.resource) || !!session || awaitingBind,enrolled:!!session,
+    const automatic=session?.automatic === true;
+    return {held:globalHold(db.resource) || (automatic ? !db.enabled || session.tabId!==tabId : !!session) || awaitingBind,
+      automatic, modes:db.enabled && !globalHold(db.resource) ? allowed(db) : [], enrolled:!!session && !automatic,
       queueable:!!session && !["transferred","stopped"].includes(session.phase)};
   }
   let policyCommit = null, policyRevision = 0;
@@ -206,7 +210,7 @@
   }
   function snapshot(db) {
     return {revision:db.revision,enabled:db.enabled,resource:db.resource,available:db.available,quota:db.quota,
-      sessions:Object.values(db.sessions).map(({message,...s})=>({...s,pending:s.pending && {target:s.pending.target,kind:s.pending.kind,reminder:!!s.pending.reminder,expired:!!s.pending.expired}}))};
+      sessions:Object.values(db.sessions).filter(s=>s.phase!=="released").map(({message,...s})=>({...s,pending:s.pending && {target:s.pending.target,kind:s.pending.kind,reminder:!!s.pending.reminder,expired:!!s.pending.expired}}))};
   }
   function change(request, verify) {
     // Always acquire scheduler before queue, matching the alarm path.
@@ -233,6 +237,25 @@
         check(typeof payload.enabled === "boolean" && ["normal","instant","paused","provider_limit"].includes(payload.resource)
           && Array.isArray(payload.available) && payload.available.includes("INSTANT") && payload.available.every(m=>modes.includes(m)), "Invalid adaptive settings.");
         db.enabled=payload.enabled; db.resource=payload.resource; db.available=modes.filter(m=>payload.available.includes(m));
+      } else if (op === "automatic") {
+        check(identity.chat && db.enabled && !globalHold(db.resource), "Enable adaptive reasoning and select a saved chat.");
+        if (s?.automatic) {
+          const oldTab=(await chrome.tabs.query(supportedPages)).find(tab=>tab.id===s.tabId);
+          check(s.tabId!==t.tabId && (!oldTab || AdaptiveQueue.identity(oldTab.url,oldTab.id).key!==key),
+            "This conversation already has an automatic controller in another tab.");
+        }
+        check(!s || ["automatic","released","stopped"].includes(s.phase) || !s.paused && s.phase==="selection" && ["start","upgrade"].includes(s.pending.kind),
+          "Resolve the existing adaptive turn or stop the reviewed session before switching.");
+        check(!snap.running && !snap.generating && !snap.hasDraft && !snap.paused && !snap.error && !queue.dispatch && snap.queueReady &&
+          !["waiting_user","recovery_paused","update_paused","rolling_over"].includes(snap.logicPhase),
+          "Resolve the current run, hold or draft before enabling automatic reasoning.");
+        s=s || start(key,t,snap,{...payload,op:"start"},now);
+        Object.assign(s,{automatic:true,tabId:t.tabId,url:t.url,phase:"automatic",paused:false,pending:null});
+        db.sessions[key]=s; record(s,"automatic Logic Mode enabled",now);
+      } else if (op === "disable_automatic") {
+        check(s?.automatic && s.tabId===t.tabId && !snap.running && !snap.generating && !snap.hasDraft && !queue.dispatch,
+          "Stop this conversation and resolve its current draft or delivery first.");
+        s.automatic=false; s.phase="released"; record(s,"automatic reasoning disabled",now);
       } else if (op === "quota") {
         const q=payload.observation;
         check(q && typeof q.category === "string" && q.category.trim() && q.category.length <= 80 &&
@@ -240,7 +263,7 @@
           Number.isSafeInteger(q.at) && q.at>0 && q.at<=now && (q.reset == null || Number.isSafeInteger(q.reset) && q.reset>q.at), "Invalid manual quota observation.");
         db.quota={category:q.category.trim(),direction:q.direction,value:q.value,at:q.at,reset:q.reset ?? null};
       } else if (["start","upgrade","rollover"].includes(op)) {
-        check(db.enabled && (!s || op==="start" && s.phase==="stopped"), "Enable the pilot and choose a new adaptive destination.");
+        check(db.enabled && (!s || s.phase==="released" || op==="start" && s.phase==="stopped" && !s.automatic), "Enable the pilot and choose a new adaptive destination.");
         check(!queue.dispatch && !snap.hasDraft, "Review the pending queue or draft first.");
         const priorHistory=s?.history || [];
         s=start(key,t,snap,payload,now);
@@ -269,7 +292,7 @@
         queue=queueAt(old.key); all[old.key]={version:queue.version+1,items:[]};
         delete db.sessions[old.key]; old.key=key; old.url=t.url; db.sessions[key]=old; s=old; record(old,"owner confirmed saved conversation",now);
       } else {
-        check(s, "Enroll this conversation first.");
+        check(s && !s.automatic, "Use the regular Logic Mode controls for automatic reasoning.");
         if (op==="pause" || op==="decline") {s.paused=true;record(s,op,now);}
         else if (op==="stop") {s.paused=true;if(s.phase!=="uncertain"){s.phase="stopped";s.pending=null;} else s.stopAfterReceipt=true;record(s,op,now);}
         else if (op==="resume") {check(db.enabled && !snap.running && !snap.paused && !snap.error && !s.stopAfterReceipt && !["stopped","transferred"].includes(s.phase),"Resolve the existing hold first.");s.paused=false;record(s,"owner resumed",now);}
@@ -323,19 +346,22 @@
       if (all[key] || queue.version || queue.items.length) all[key]=queue;
       check(JSON.stringify(db).length<=1800000 && JSON.stringify(all).length<=2000000, "Local adaptive or queue storage is full.");
       const holdChanged = previouslyHeld !== globalHold(db.resource);
-      const enrolling = ["start","upgrade","rollover","bind"].includes(op);
+      const enrolling = ["automatic","disable_automatic","start","upgrade","rollover","bind"].includes(op);
+      const settingsChanged = op==="settings" && Object.values(db.sessions).some(entry=>entry.automatic);
       const affectedKeys = new Set([key,payload.source]);
       const affected = tab => {
-        if (holdChanged || tab.id===t.tabId) return true;
+        if (holdChanged) return true;
+        if (settingsChanged) return chatPolicy(db,tab.url,tab.id).automatic;
+        if (tab.id===t.tabId) return true;
         try { return affectedKeys.has(AdaptiveQueue.identity(tab.url,tab.id).key); }
         catch { return false; }
       };
-      // Editing the enrollment preference alone changes no chat's send permission.
+      // Fence only the conversations affected by this change, except for an explicit profile hold.
       let tabs = [], releasePolicy;
-      if (enrolling || holdChanged) policyCommit=new Promise(resolve=>{releasePolicy=resolve;});
+      if (enrolling || holdChanged || settingsChanged) policyCommit=new Promise(resolve=>{releasePolicy=resolve;});
       try {
-        if (op!=="settings" || holdChanged) tabs=(await chrome.tabs.query(supportedPages)).filter(affected);
-        if (enrolling || holdChanged && globalHold(db.resource)) {
+        if (op!=="settings" || holdChanged || settingsChanged) tabs=(await chrome.tabs.query(supportedPages)).filter(affected);
+        if (enrolling || settingsChanged || holdChanged && globalHold(db.resource)) {
           await signal("AD_FENCE",tabs);
           if (enrolling) await verify(t);
         }
@@ -384,5 +410,26 @@
         confirmationFailures:sessions.reduce((n,s)=>n+s.totals.confirmationFailures,0)};
     } catch { return {readable:false}; }
   }
-  globalThis.AdaptiveWorker={read:async()=>snapshot(await read()),change,scheduled,backup,diagnostics};
+  async function transferAutomatic(rollover, tab) {
+    return AdaptiveQueue.serial(async () => {
+      const db=await read();
+      const from=AdaptiveQueue.identity(rollover.sourceUrl,rollover.sourceTabId);
+      const to=AdaptiveQueue.identity(tab.url,tab.id);
+      const source=db.sessions[from.key];
+      check(source?.automatic && source.tabId===rollover.sourceTabId, "The source conversation no longer owns automatic reasoning.");
+      check(from.project && from.project===to.project && from.origin===to.origin && to.chat && from.key!==to.key && !db.sessions[to.key],
+        "Automatic reasoning could not be bound to the saved destination.");
+      const next={...source,key:to.key,url:tab.url,tabId:tab.id,history:[]};
+      record(next,"automatic handoff",Date.now());
+      source.automatic=false; source.phase="transferred";
+      db.sessions[to.key]=next; db.revision++;
+      await chrome.storage.local.set({[KEY]:validate(db)});
+      const affected=(await chrome.tabs.query(supportedPages)).filter(t=>{
+        try {return [from.key,to.key].includes(AdaptiveQueue.identity(t.url,t.id).key);}
+        catch {return false;}
+      });
+      await signal("AD_REFRESH",affected);
+    });
+  }
+  globalThis.AdaptiveWorker={permission,transferAutomatic,read:async()=>snapshot(await read()),change,scheduled,backup,diagnostics};
 })();

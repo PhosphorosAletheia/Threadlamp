@@ -63,6 +63,81 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const tabId=await waitFor(()=>evaluate(w.sessionId,`chrome.tabs.query({url:${JSON.stringify(url)}}).then(t=>t[0]?.id)`),"fixture tab");
     const send=r=>evaluate(w.sessionId,`chrome.tabs.sendMessage(${tabId},${JSON.stringify(r)},{frameId:0})`);
     await waitFor(()=>send({type:"AT_PING"}),"content loaded");
+    if (process.argv.includes("--automatic")) {
+      await evaluate(page, `(() => {
+        document.querySelector('[data-testid=stop-button]').remove();
+        const composer=document.querySelector("textarea"), send=document.querySelector('[data-testid=send-button]');
+        const form=document.createElement("form"); composer.before(form); form.append(composer,send);
+        const trigger=document.createElement("button"); trigger.type="button"; form.append(trigger);
+        trigger.setAttribute("aria-label","Select ChatGPT model");trigger.setAttribute("aria-haspopup","menu");
+        trigger.setAttribute("aria-expanded","false");trigger.setAttribute("aria-controls","picker");
+        let index=2;
+        const labels=["Instant","Medium","High","Extra High","Pro"];
+        trigger.textContent=labels[index];window.sentModes=[];window.sentTexts=[];
+        trigger.onclick=()=>{
+          const menu=document.createElement("div");menu.id="picker";menu.setAttribute("role","menu");
+          const native=${process.argv.includes("--native-range")};
+          const slider=document.createElement(native?"input":"button");slider.type=native?"range":"button";
+          if(!native) slider.setAttribute("role","slider");
+          slider.setAttribute(native?"min":"aria-valuemin","0");slider.setAttribute(native?"max":"aria-valuemax","4");
+          const label=document.createElement("div");label.setAttribute("role","status");menu.append(slider,label);form.after(menu);
+          trigger.setAttribute("aria-expanded","true");trigger.textContent="Thinking effort";
+          function show(){if(native)slider.value=index;else slider.setAttribute("aria-valuenow",index);label.textContent=labels[index]+", "+(index+1)+" of 5."}
+          show();slider.textContent="Effort";slider.oninput=()=>{if(native){index=Number(slider.value);show()}};
+          slider.onkeydown=e=>{if(e.key==="ArrowRight" || e.key==="ArrowLeft"){
+            e.preventDefault();index+=e.key==="ArrowRight"?1:-1;show();slider.setAttribute("aria-valuenow",index+0.15);
+            setTimeout(show,120);
+          }};
+          menu.onkeydown=e=>{if(e.key==="Escape"){menu.remove();trigger.setAttribute("aria-expanded","false");trigger.textContent=labels[index]}};
+        };
+        const turn=(role,text)=>{const a=document.createElement("article");a.setAttribute("data-message-author-role",role);a.setAttribute("data-message-id",crypto.randomUUID());a.textContent=text;form.before(a)};
+        send.type="button";send.onclick=()=>{window.sentModes.push(index);window.sentTexts.push(composer.value);turn("user",composer.value);composer.value="";
+          const controls=["CONTINUE:MEDIUM","CONTINUE:HIGH","CONTINUE","CONTINUE","USER_INPUT"];
+          const flag=controls[window.sentModes.length-1];
+          setTimeout(()=>turn("assistant","Fixture complete.\\n[[LOGIC:SUMMARY: Test step complete.]]\\n[[LOGIC:"+flag+"]]"),200);
+        };
+      })()`);
+      const t=await call("Target.createTarget",{url:"chrome-extension://"+w.id+"/dashboard.html"});
+      const panel=(await call("Target.attachToTarget",{targetId:t.targetId,flatten:true})).sessionId;
+      const ui=expr=>evaluate(panel,expr);
+      await waitFor(()=>ui("document.getElementById('adaptive-state').textContent.includes('no adaptive session')"),"initial state");
+      await ui("document.querySelector('#tab-adaptive').click();document.querySelector('#adaptive-enabled').click();document.querySelector('[data-adaptive=settings]').click()");
+      await waitFor(()=>ui("!document.querySelector('[data-adaptive=automatic]').hidden && !document.querySelector('[data-adaptive=automatic]').disabled"),"automatic enrollment available");
+      await ui("document.querySelector('[data-adaptive=automatic]').click()");
+      await waitFor(()=>ui("!document.querySelector('#adaptive-run').hidden && !document.querySelector('#adaptive-run [data-action=start_logic]').disabled"),"automatic enrollment saved");
+      const snap=await send({type:"DB_SNAPSHOT"});
+      const queued=await send({type:"DB_EXECUTE",action:"queue_append",commandId:"automatic-queue",target:{instanceId:snap.instanceId,url:snap.url,revision:snap.revision},payload:{text:"Check fixture once"}});
+      assert.equal(queued.ok,true);
+      await ui("document.getElementById('refresh').click()");
+      await waitFor(()=>ui("document.getElementById('queue-pending').textContent.includes('Check fixture once')"),"queued before automatic run");
+      const fault=process.argv.find(arg=>arg.startsWith("--picker-fault="))?.split("=")[1];
+      if (fault) {
+        await evaluate(page,`document.querySelector("[aria-controls=picker]").addEventListener("click",()=>{
+          const slider=document.querySelector("[role=slider]");
+          if (${JSON.stringify(fault)}==="unconfirmed") slider.onkeydown=()=>{};
+          if (${JSON.stringify(fault)}==="response") document.querySelector("[data-message-author-role=assistant]").textContent="[[LOGIC:USER_INPUT]]";
+        })`);
+      }
+      await ui("document.querySelector('#adaptive-run [data-action=start_logic]').click()");
+      if (fault) {
+        const status=await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.error && s;}, "picker held "+fault);
+        assert.match(status.detail,fault==="unconfirmed" ? /did not confirm/ : /response.*changed/);
+        assert.deepEqual(await evaluate(page,"window.sentModes"),[]);
+        assert.equal(await evaluate(page,"document.querySelector('textarea').value"),"");
+        assert.equal(status.queuedPrompts.length,1);
+        console.log("Automatic send held on "+fault+" before writing a draft.");return;
+      }
+      for(let n=1;n<=5;n++) {
+        try {await waitFor(()=>evaluate(page,"window.sentModes.length>="+n),"automatic turn "+n);}
+        catch(e) {throw Error(e.message+" "+JSON.stringify(await send({type:"DB_SNAPSHOT"}))+" "+await ui("document.querySelector('#adaptive-feedback').textContent"));}
+      }
+      assert.deepEqual(await evaluate(page,"window.sentModes"),[0,1,2,2,0]);
+      assert.match(await evaluate(page,"window.sentTexts[1]"),/Picker-confirmed selection: MEDIUM/);
+      assert.equal(await evaluate(page,"window.sentTexts.filter(t=>t.includes('Check fixture once')).length"),1);
+      await waitFor(async()=> (await send({type:"DB_SNAPSHOT"})).logicPhase==="waiting_user","human input hold");
+      await sleep(1600);assert.equal(await evaluate(page,"window.sentModes.length"),5);
+      console.log("Automatic Logic Mode selected and sent Instant, Medium, High, grace High, expired Instant and held USER_INPUT.");return;
+    }
     if (process.argv.includes("--adaptive")) {
       await evaluate(page, "document.querySelector('[data-testid=stop-button]').remove()");
       const dashboard=async()=>{
@@ -74,7 +149,10 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       const click=id=>ui("document.getElementById("+JSON.stringify(id)+").click()");
       const set=(id,value)=>ui("document.getElementById("+JSON.stringify(id)+").value="+JSON.stringify(value));
       const action=op=>ui("document.querySelector('[data-adaptive="+op+"]').click()");
-      const phase=text=>waitFor(()=>ui("document.getElementById('adaptive-state').textContent.includes("+JSON.stringify(text)+")"),text);
+      const phase=async text=>{
+        try {await waitFor(()=>ui("document.getElementById('adaptive-state').textContent.includes("+JSON.stringify(text)+")"),text);}
+        catch(error){throw Error(error.message+"; dashboard state: "+await ui("document.getElementById('adaptive-state')?.textContent"));}
+      };
       await phase("no adaptive session"); await click("tab-adaptive");await click("adaptive-enabled");await action("settings");
       await waitFor(()=>ui("!document.querySelector('[data-adaptive=start]').hidden && !document.querySelector('[data-adaptive=start]').disabled"),"pilot enabled");
       await action("start");await phase("Requested INSTANT");

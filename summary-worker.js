@@ -56,7 +56,8 @@
   function extract(output, flag) {
     const lines = output.trim().split(/\r?\n/).filter(line => line.trim());
     const end = lines.pop()?.trim(), summary = lines.pop()?.trim();
-    const match = end?.match(/^\[\[LOGIC:(CONTINUE|USER_INPUT|IDLE|WAIT(?::[^\r\n\[\]]+)?)\]\]$/i);
+    const control = /^\[\[LOGIC:CONTINUE:(?:INSTANT|MEDIUM|HIGH)\]\]$/.test(end) ? "[[LOGIC:CONTINUE]]" : end;
+    const match = control?.match(/^\[\[LOGIC:(CONTINUE|USER_INPUT|IDLE|WAIT(?::[^\r\n\[\]]+)?)\]\]$/i);
     if (!match) return "";
     const kind = match[1].toLowerCase();
     if (kind.startsWith("wait") ? !["wait", "invalid_wait"].includes(flag) : kind !== flag) return "";
