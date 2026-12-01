@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.1 beta 1
+
+- Start Logic Mode now sets up automatic reasoning for the selected chat and includes the permitted effort tags in its first message. A chat with automatic reasoning explicitly turned off keeps its classic prompt.
+
 ## 1.23.0 beta 1
 
 - Added per-chat automatic reasoning to Logic Mode. Threadlamp verifies the visible five-position picker, then sends the configured continuation with the next queued instruction. Unknown settings and unconfirmed changes hold the send.

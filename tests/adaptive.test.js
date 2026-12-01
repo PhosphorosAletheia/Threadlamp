@@ -228,3 +228,16 @@ test("switching to automatic reasoning preserves outstanding manual deliveries a
   await assert.rejects(f.act("automatic"),/Resolve/);
   await f.act("delivered");await f.output("[[LOGIC:USER_INPUT]]");await assert.rejects(f.act("automatic"),/Resolve/);
 });
+
+test("ordinary Logic Mode starts default to adaptive effort and respect opt-outs and profile holds",async()=>{
+  const f=fixture();
+  assert.equal((await f.permission()).enrollOnStart,true);
+  assert.deepEqual(Array.from((await f.permission()).modes),["INSTANT","MEDIUM","HIGH"]);
+  await f.settings({resource:"paused"});
+  assert.equal((await f.permission()).enrollOnStart,false);
+  await f.settings({resource:"instant"});
+  assert.deepEqual(Array.from((await f.permission()).modes),["INSTANT"]);
+  await f.act("automatic");await f.act("disable_automatic");
+  assert.equal((await f.permission()).enrollOnStart,false);
+  assert.equal((await f.permission(address("other"),77)).enrollOnStart,true);
+});

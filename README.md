@@ -6,13 +6,13 @@ A Chrome extension from [Phosphoros Research](https://phosphoros-research.pages.
 Threadlamp brings follow-up controls, a prompt queue, scheduled check-ins, and a
 dashboard for your open ChatGPT conversations into one local workspace.
 
-**Version 1.23.0 beta 1.** Threadlamp uses your existing ChatGPT session and plan
+**Version 1.23.1 beta 1.** Threadlamp uses your existing ChatGPT session and plan
 allowance. No OpenAI API key is required. It is an independent project and is
 not affiliated with, endorsed by, or sponsored by OpenAI.
 
 ## Features
 
-- Enable automatic Instant, Medium or High effort selection for a conversation in the local Reasoning panel. [Adaptive Logic Mode guide](docs/ADAPTIVE_REASONING.md)
+- Start Logic Mode to let an agent request Instant, Medium or High for its next response. [Adaptive Logic Mode guide](docs/ADAPTIVE_REASONING.md)
 - Send a limited sequence of follow-up messages after responses finish.
 - Use Logic Mode to continue, wait, sleep, or ask for your input.
 - Queue multiple messages in order, one per automatic turn.

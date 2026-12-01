@@ -32,7 +32,7 @@
     const state=session, automatic=state?.automatic === true, now=Date.now();
     const policyHold = ["paused","provider_limit"].includes(db.resource);
     const counts=Object.fromEntries(["INSTANT","MEDIUM","HIGH","UNKNOWN"].map(m=>[m,db.sessions.filter(s=>!s.automatic && s.selected===m).length]));
-    $("adaptive-overview").textContent=(policyHold ? "Profile hold ("+db.resource+"). " : db.enabled ? "" : "Adaptive enrollment disabled. ") + Object.entries(counts).map(([m,n])=>m+" "+n).join(" · ") + " · Pending "+db.sessions.filter(s=>s.pending).length+
+    $("adaptive-overview").textContent=(policyHold ? "Profile hold ("+db.resource+"). " : db.enabled ? "" : "Dashboard enrollment off. ") + Object.entries(counts).map(([m,n])=>m+" "+n).join(" · ") + " · Pending "+db.sessions.filter(s=>s.pending).length+
       " · Automatic "+db.sessions.filter(s=>s.automatic).length+" · Assisted holds "+db.sessions.filter(s=>!s.automatic && (s.paused || ["input","uncertain","protocol","stopped"].includes(s.phase) || s.selected==="ABOVE_CEILING" || !db.enabled || ["paused","provider_limit"].includes(db.resource))).length+
       " · Elevated for 3+ turns "+db.sessions.filter(s=>s.streak>=3).length;
     $("adaptive-state").textContent= automatic ? "Automatic reasoning is enabled for this conversation. " + (agent.selectedEffort ? "Picker: "+agent.selectedEffort+". " : "") + (agent.detail || "Ready for Logic Mode.") : state ? [

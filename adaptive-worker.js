@@ -14,6 +14,7 @@
       db.sessions && typeof db.sessions === "object" && !Array.isArray(db.sessions), "Adaptive storage needs recovery. All adaptive actions are held.");
     for (const [key,s] of Object.entries(db.sessions)) {
       check(s?.key === key && phases.includes(s.phase) && [...modes,"UNKNOWN","ABOVE_CEILING"].includes(s.selected)
+        && (s.standardStart === undefined || typeof s.standardStart === "boolean")
         && (s.automatic === true ? s.phase==="automatic" && !s.paused && s.pending===null : s.phase!=="automatic")
         && [s.count,s.omissions,s.streak,s.elevated,s.limit].every(n => Number.isSafeInteger(n) && n >= 0)
         && s.limit > 0 && s.limit <= 1000 && s.count <= s.limit && s.omissions <= 1 && Array.isArray(s.history)
@@ -162,9 +163,9 @@
   }
   const globalHold = resource => ["paused","provider_limit"].includes(resource);
   function chatPolicy(db, url, tabId) {
-    let session, awaitingBind = false;
+    let session, identity, awaitingBind = false;
     try {
-      const id = AdaptiveQueue.identity(url,tabId);
+      const id = identity = AdaptiveQueue.identity(url,tabId);
       session = db.sessions[id.key];
       if (session?.phase==="released") session=null;
       if (!session && id.chat) {
@@ -173,8 +174,9 @@
       }
     } catch { /* Other ChatGPT routes cannot own a session. */ }
     const automatic=session?.automatic === true;
-    return {held:globalHold(db.resource) || (automatic ? !db.enabled || session.tabId!==tabId : !!session) || awaitingBind,
-      automatic, modes:db.enabled && !globalHold(db.resource) ? allowed(db) : [], enrolled:!!session && !automatic,
+    return {held:globalHold(db.resource) || (automatic ? (!db.enabled && !session.standardStart) || session.tabId!==tabId : !!session) || awaitingBind,
+      automatic, enrollOnStart:!!identity && !db.sessions[identity.key] && !awaitingBind && !globalHold(db.resource),
+      modes:globalHold(db.resource) ? [] : allowed(db), enrolled:!!session && !automatic,
       queueable:!!session && !["transferred","stopped"].includes(session.phase)};
   }
   let policyCommit = null, policyRevision = 0;
@@ -190,14 +192,19 @@
     return chatPolicy(db,url,tabId);
   }
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
-    if(request?.type!=="AD_POLICY") return false;
+    if(!["AD_POLICY","AD_START_LOGIC"].includes(request?.type)) return false;
     (async()=>{
       await initializationPromise;
       if (!await isTrustedChatSender(sender) || sender.frameId!==0) throw Error("Untrusted page.");
       const tab=await chrome.tabs.get(sender.tab.id);
       check(new URL(tab.url).pathname===new URL(request.url).pathname && new URL(tab.url).origin===new URL(request.url).origin,"Page changed.");
+      if (request.type==="AD_START_LOGIC") {
+        const target={url:tab.url.split(/[?#]/)[0],tabId:tab.id,instanceId:request.instanceId,revision:request.revision};
+        await HeartbeatScheduler.coordinateAdaptive(()=>changeLocked({target,payload:{op:"automatic"}},DashboardWorker.verifyTarget,true));
+        return {ok:true};
+      }
       return {ok:true,...await permission(tab.url,tab.id)};
-    })().then(reply,()=>reply({ok:false,held:true}));
+    })().then(reply,error=>reply({ok:false,held:true,error:error.message}));
     return true;
   });
   async function read() {
@@ -216,10 +223,10 @@
     // Always acquire scheduler before queue, matching the alarm path.
     return HeartbeatScheduler.coordinateAdaptive(()=>changeLocked(request,verify));
   }
-  async function changeLocked(request, verify) {
+  async function changeLocked(request, verify, standardStart=false) {
     return AdaptiveQueue.serial(async () => {
       const db=await read(), payload=request.payload || {}, op=payload.op, t=request.target;
-      check(request.revision === db.revision,"Adaptive state changed. Refresh and review before repeating this action.");
+      check(standardStart || request.revision === db.revision,"Adaptive state changed. Refresh and review before repeating this action.");
       const previouslyHeld=globalHold(db.resource);
       const now=Date.now(), snap=await verify(t), identity=AdaptiveQueue.identity(t.url,t.tabId);
       check(snap.contentVersion === chrome.runtime.getManifest().version, "Reattach the current extension before reviewing this agent.");
@@ -238,7 +245,11 @@
           && Array.isArray(payload.available) && payload.available.includes("INSTANT") && payload.available.every(m=>modes.includes(m)), "Invalid adaptive settings.");
         db.enabled=payload.enabled; db.resource=payload.resource; db.available=modes.filter(m=>payload.available.includes(m));
       } else if (op === "automatic") {
-        check(identity.chat && db.enabled && !globalHold(db.resource), "Enable adaptive reasoning and select a saved chat.");
+        check((standardStart || identity.chat && db.enabled) && !globalHold(db.resource), "Enable adaptive reasoning and select a saved chat.");
+        if (standardStart) {
+          check(!s && chatPolicy(db,t.url,t.tabId).enrollOnStart && snap.running && snap.mode==="logic" && snap.logicPhase==="starting",
+            "The chat changed or already has a reasoning session. Review its state before starting.");
+        }
         if (s?.automatic) {
           const oldTab=(await chrome.tabs.query(supportedPages)).find(tab=>tab.id===s.tabId);
           check(s.tabId!==t.tabId && (!oldTab || AdaptiveQueue.identity(oldTab.url,oldTab.id).key!==key),
@@ -246,11 +257,11 @@
         }
         check(!s || ["automatic","released","stopped"].includes(s.phase) || !s.paused && s.phase==="selection" && ["start","upgrade"].includes(s.pending.kind),
           "Resolve the existing adaptive turn or stop the reviewed session before switching.");
-        check(!snap.running && !snap.generating && !snap.hasDraft && !snap.paused && !snap.error && !queue.dispatch && snap.queueReady &&
+        check((standardStart || !snap.running && !snap.generating && !snap.hasDraft) && !snap.paused && !snap.error && !queue.dispatch && snap.queueReady &&
           !["waiting_user","recovery_paused","update_paused","rolling_over"].includes(snap.logicPhase),
           "Resolve the current run, hold or draft before enabling automatic reasoning.");
         s=s || start(key,t,snap,{...payload,op:"start"},now);
-        Object.assign(s,{automatic:true,tabId:t.tabId,url:t.url,phase:"automatic",paused:false,pending:null});
+        Object.assign(s,{automatic:true,standardStart,tabId:t.tabId,url:t.url,phase:"automatic",paused:false,pending:null});
         db.sessions[key]=s; record(s,"automatic Logic Mode enabled",now);
       } else if (op === "disable_automatic") {
         check(s?.automatic && s.tabId===t.tabId && !snap.running && !snap.generating && !snap.hasDraft && !queue.dispatch,
@@ -431,5 +442,15 @@
       await signal("AD_REFRESH",affected);
     });
   }
-  globalThis.AdaptiveWorker={permission,transferAutomatic,read:async()=>snapshot(await read()),change,scheduled,backup,diagnostics};
+  async function bindStandardStart(previous,current,tab) {
+    const db=await read(), session=db.sessions[previous.key];
+    if (!session?.standardStart || !session.automatic) return {};
+    check(!previous.chat && current.chat && previous.origin===current.origin && previous.project===current.project &&
+      session.tabId===tab.id && !db.sessions[current.key], "The new chat already has a reasoning session or its owner changed.");
+    delete db.sessions[previous.key];
+    session.key=current.key; session.url=tab.url;
+    db.sessions[current.key]=session; db.revision++;
+    return {[KEY]:validate(db)};
+  }
+  globalThis.AdaptiveWorker={bindStandardStart,permission,transferAutomatic,read:async()=>snapshot(await read()),change,scheduled,backup,diagnostics};
 })();

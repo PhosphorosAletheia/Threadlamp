@@ -424,4 +424,4 @@ prove that a remote task completed or that a message was delivered.
 
 ## Adaptive effort for the next response
 
-Select an agent and open **Reasoning** in the local dashboard and choose **Enable automatic reasoning for this chat**, then **Start Logic Mode** or **Resume Logic Mode**. Threadlamp verifies the requested effort before sending the next follow-up. Other conversations keep their automatic follow-ups and heartbeats. [Setup, example and recovery](docs/ADAPTIVE_REASONING.md)
+Choose **Start Logic Mode** in the popup or dashboard to send the adaptive instructions for this chat. Use **Reasoning** to restrict available effort levels. Threadlamp verifies the requested effort before sending the next follow-up. Other conversations keep their automatic follow-ups and heartbeats. [Setup, example and recovery](docs/ADAPTIVE_REASONING.md)

@@ -41,10 +41,10 @@
       return {id:item.id, text:item.text};
     });
   }
-  async function save(all) {
+  async function save(all, storage = {}) {
     // Do not evict unsent queues to make room. Report the failure to the sender.
     if (JSON.stringify(all).length > 2000000) throw new Error("Saved queues are full. Remove unused queued messages before adding more.");
-    await chrome.storage.local.set({[KEY]:all});
+    await chrome.storage.local.set({[KEY]:all,...storage});
   }
   const entry = (all, key) => all[key] || {version:0, items:[]};
   const reply = record => ({ok:true, version:record.version, items:record.items, pendingId:record.dispatch?.id || null});
@@ -144,7 +144,8 @@
           || request.version !== prior.version || existing.items.length) throw new Error("The new conversation's queue could not be verified. Inspect it before resuming.");
         all[current.key] = {version:existing.version+1, items:prior.items};
         all[previous.key] = {version:prior.version+1, items:[]};
-        await save(all); return reply(all[current.key]);
+        const reasoning = await globalThis.AdaptiveWorker?.bindStandardStart(previous,current,tab);
+        await save(all,reasoning); return reply(all[current.key]);
       }
       if (request.type === "Q_HANDOFF") {
         const pending = (await getPendingRollovers())[String(request.requestId || "")];

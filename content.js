@@ -3485,6 +3485,11 @@ ${LOGIC_START_PROMPT}
         if (!ownsSubmission() || chatIdentity() !== destinationIdentity) {
           throw new Error("The chat changed while saving its queue. Automatic sending stopped.");
         }
+        if (owner.automatic && !owner.automaticHandoff) {
+          await dispatchPolicy.refresh();
+          if (!dispatchPolicy.permit?.automatic || dispatchPolicy.held(window.location.href))
+            throw new Error("The saved chat could not confirm its automatic reasoning session.");
+        }
         for (const item of queuedPrompts) { if (item.url === owner.url) item.url = window.location.href; }
         owner.identity = chatIdentity(); owner.url = window.location.href;
         recordDiagnostic("identity_adopted", {confirmationExpired:!beforeDeadline, submissionTextMatches:true,
@@ -4304,7 +4309,8 @@ ${LOGIC_START_PROMPT}
     startDetail = "Sending the Logic Mode instructions…",
     startupFailureContext = null,
     requireServerEvent = false,
-    updateResume = null
+    updateResume = null,
+    explicitStart = false
   ) {
     bindRunOwnership(runId);
     runOwnership.automaticHandoff = startupFailureContext?.automaticEffort === true;
@@ -4316,8 +4322,21 @@ ${LOGIC_START_PROMPT}
     try {
       await dispatchPolicy.ready;
       requireLegacyDispatch();
+      if (explicitStart && dispatchPolicy.permit?.enrollOnStart) {
+        await queueStore.ready;
+        const url=window.location.href, target=dashboardSnapshot();
+        if (!state.running || state.runId!==runId || state.paused || chatIdentity()!==runOwnership.identity) return;
+        const result=await chrome.runtime.sendMessage({type:"AD_START_LOGIC",url,instanceId:target.instanceId,revision:target.revision});
+        if (!result?.ok) throw new Error(result?.error || "Could not enable automatic reasoning for this chat.");
+        await dispatchPolicy.ready;
+        if (!state.running || state.runId!==runId) return;
+        if (window.location.href!==url || !dispatchPolicy.permit?.automatic) throw new Error("The chat changed before automatic reasoning was ready.");
+        requireLegacyDispatch();
+      }
       runOwnership.automatic = automaticEffort();
-      if (automaticEffort() && !resume) {
+      if (explicitStart && runOwnership.automatic && pendingUserInputResponse())
+        throw new Error("The agent is waiting for your reply. Resume Logic Mode to keep the input hold.");
+      if (runOwnership.automatic && !resume) {
         startPrompt = startPrompt.replace(LOGIC_START_PROMPT, () => AdaptiveLogic.instructions(effortModes(), Boolean(startupFailureContext)));
       }
       let previousUser;
@@ -4772,7 +4791,7 @@ ${LOGIC_START_PROMPT}
     if (state.running || reconnectRestoring) return publicStatus();
     if (queueStore.url && queueStore.url !== window.location.href) void queueStore.attach();
 
-    if (automaticEffort()) {
+    if (automaticEffort() || dispatchPolicy.permit?.enrollOnStart) {
       const assistant = latestMessageSnapshot("assistant");
       if (assistant.element && AdaptiveLogic.parse(assistant.text).kind === "input" &&
           !elementComesAfter(latestMessageSnapshot("user").element,assistant.element))
@@ -4815,7 +4834,7 @@ ${LOGIC_START_PROMPT}
     }
 
     setDetail("Starting Logic Mode…");
-    void runLogicMode(state.runId);
+    void runLogicMode(state.runId,false,LOGIC_START_PROMPT,undefined,null,false,null,true);
     return publicStatus();
   }
 

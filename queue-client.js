@@ -154,7 +154,7 @@ globalThis.ThreadlampDispatchPolicy = class {
       const result=await chrome.runtime.sendMessage({type:"AD_POLICY", url});
       if(epoch===this.epoch && result?.ok && url===window.location.href)
         this.permit={url,held:result.held!==false,enrolled:result.enrolled===true,queueable:result.queueable===true,
-          automatic:result.automatic===true, modes:result.modes || []};
+          automatic:result.automatic===true, enrollOnStart:result.enrollOnStart===true, modes:result.modes || []};
     } catch { /* A missing worker holds legacy sends. */ }
     finally {if(epoch===this.epoch) this.requesting=null;}
   }

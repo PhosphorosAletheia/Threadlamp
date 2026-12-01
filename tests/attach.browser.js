@@ -58,12 +58,15 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     let w=await worker();
     const {targetId}=await call("Target.createTarget",{url:"about:blank"});const {sessionId:page}=await call("Target.attachToTarget",{targetId,flatten:true});
     await call("Runtime.enable",{},page);await call("Page.enable",{},page);await call("Fetch.enable",{patterns:[{urlPattern:"*"}]},page);
-    const url="https://chatgpt.com/g/g-p-00000000000000000000000000000001-fixture/c/00000000-0000-4000-8000-000000000002";
+    const savedUrl="https://chatgpt.com/g/g-p-00000000000000000000000000000001-fixture/c/00000000-0000-4000-8000-000000000002";
+    const landing=process.argv.includes("--landing");
+    const url=landing ? savedUrl.replace(/\/c\/[^/]+$/,"/project") : savedUrl;
     await call("Page.navigate",{url},page);
     const tabId=await waitFor(()=>evaluate(w.sessionId,`chrome.tabs.query({url:${JSON.stringify(url)}}).then(t=>t[0]?.id)`),"fixture tab");
     const send=r=>evaluate(w.sessionId,`chrome.tabs.sendMessage(${tabId},${JSON.stringify(r)},{frameId:0})`);
     await waitFor(()=>send({type:"AT_PING"}),"content loaded");
-    if (process.argv.includes("--automatic")) {
+    const standardStart=process.argv.includes("--standard-start");
+    if (process.argv.includes("--automatic") || standardStart) {
       await evaluate(page, `(() => {
         document.querySelector('[data-testid=stop-button]').remove();
         const composer=document.querySelector("textarea"), send=document.querySelector('[data-testid=send-button]');
@@ -92,6 +95,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         };
         const turn=(role,text)=>{const a=document.createElement("article");a.setAttribute("data-message-author-role",role);a.setAttribute("data-message-id",crypto.randomUUID());a.textContent=text;form.before(a)};
         send.type="button";send.onclick=()=>{window.sentModes.push(index);window.sentTexts.push(composer.value);turn("user",composer.value);composer.value="";
+          if (${landing} && window.sentModes.length===1) history.replaceState(null,"",${JSON.stringify(savedUrl)});
           const controls=["CONTINUE:MEDIUM","CONTINUE:HIGH","CONTINUE","CONTINUE","USER_INPUT"];
           const flag=controls[window.sentModes.length-1];
           setTimeout(()=>turn("assistant","Fixture complete.\\n[[LOGIC:SUMMARY: Test step complete.]]\\n[[LOGIC:"+flag+"]]"),200);
@@ -101,15 +105,17 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       const panel=(await call("Target.attachToTarget",{targetId:t.targetId,flatten:true})).sessionId;
       const ui=expr=>evaluate(panel,expr);
       await waitFor(()=>ui("document.getElementById('adaptive-state').textContent.includes('no adaptive session')"),"initial state");
-      await ui("document.querySelector('#tab-adaptive').click();document.querySelector('#adaptive-enabled').click();document.querySelector('[data-adaptive=settings]').click()");
-      await waitFor(()=>ui("!document.querySelector('[data-adaptive=automatic]').hidden && !document.querySelector('[data-adaptive=automatic]').disabled"),"automatic enrollment available");
-      await ui("document.querySelector('[data-adaptive=automatic]').click()");
-      await waitFor(()=>ui("!document.querySelector('#adaptive-run').hidden && !document.querySelector('#adaptive-run [data-action=start_logic]').disabled"),"automatic enrollment saved");
-      const snap=await send({type:"DB_SNAPSHOT"});
-      const queued=await send({type:"DB_EXECUTE",action:"queue_append",commandId:"automatic-queue",target:{instanceId:snap.instanceId,url:snap.url,revision:snap.revision},payload:{text:"Check fixture once"}});
-      assert.equal(queued.ok,true);
-      await ui("document.getElementById('refresh').click()");
-      await waitFor(()=>ui("document.getElementById('queue-pending').textContent.includes('Check fixture once')"),"queued before automatic run");
+      if (!standardStart) {
+        await ui("document.querySelector('#tab-adaptive').click();document.querySelector('#adaptive-enabled').click();document.querySelector('[data-adaptive=settings]').click()");
+        await waitFor(()=>ui("!document.querySelector('[data-adaptive=automatic]').hidden && !document.querySelector('[data-adaptive=automatic]').disabled"),"automatic enrollment available");
+        await ui("document.querySelector('[data-adaptive=automatic]').click()");
+        await waitFor(()=>ui("!document.querySelector('#adaptive-run').hidden && !document.querySelector('#adaptive-run [data-action=start_logic]').disabled"),"automatic enrollment saved");
+        const snap=await send({type:"DB_SNAPSHOT"});
+        const queued=await send({type:"DB_EXECUTE",action:"queue_append",commandId:"automatic-queue",target:{instanceId:snap.instanceId,url:snap.url,revision:snap.revision},payload:{text:"Check fixture once"}});
+        assert.equal(queued.ok,true);
+        await ui("document.getElementById('refresh').click()");
+        await waitFor(()=>ui("document.getElementById('queue-pending').textContent.includes('Check fixture once')"),"queued before automatic run");
+      }
       const fault=process.argv.find(arg=>arg.startsWith("--picker-fault="))?.split("=")[1];
       if (fault) {
         await evaluate(page,`document.querySelector("[aria-controls=picker]").addEventListener("click",()=>{
@@ -118,7 +124,11 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
           if (${JSON.stringify(fault)}==="response") document.querySelector("[data-message-author-role=assistant]").textContent="[[LOGIC:USER_INPUT]]";
         })`);
       }
-      await ui("document.querySelector('#adaptive-run [data-action=start_logic]').click()");
+      if (standardStart && process.argv.includes("--dashboard-start")) await ui("document.querySelector('#run-form [data-action=start_logic]').click()");
+      else if (standardStart) {
+        const started=await send({type:"START_LOGIC",message:"Continue",limit:10});
+        assert.equal(started.running,true,JSON.stringify(started));
+      } else await ui("document.querySelector('#adaptive-run [data-action=start_logic]').click()");
       if (fault) {
         const status=await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.error && s;}, "picker held "+fault);
         assert.match(status.detail,fault==="unconfirmed" ? /did not confirm/ : /response.*changed/);
@@ -131,9 +141,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         try {await waitFor(()=>evaluate(page,"window.sentModes.length>="+n),"automatic turn "+n);}
         catch(e) {throw Error(e.message+" "+JSON.stringify(await send({type:"DB_SNAPSHOT"}))+" "+await ui("document.querySelector('#adaptive-feedback').textContent"));}
       }
+      const startup=await evaluate(page,"window.sentTexts[0]");
+      for (const mode of ["INSTANT","MEDIUM","HIGH"]) assert.ok(startup.includes("[[LOGIC:CONTINUE:"+mode+"]]"));
+      assert.match(startup,/Start in Instant/);
       assert.deepEqual(await evaluate(page,"window.sentModes"),[0,1,2,2,0]);
       assert.match(await evaluate(page,"window.sentTexts[1]"),/Picker-confirmed selection: MEDIUM/);
-      assert.equal(await evaluate(page,"window.sentTexts.filter(t=>t.includes('Check fixture once')).length"),1);
+      assert.equal(await evaluate(page,"window.sentTexts.filter(t=>t.includes('Check fixture once')).length"),standardStart?0:1);
       await waitFor(async()=> (await send({type:"DB_SNAPSHOT"})).logicPhase==="waiting_user","human input hold");
       await sleep(1600);assert.equal(await evaluate(page,"window.sentModes.length"),5);
       console.log("Automatic Logic Mode selected and sent Instant, Medium, High, grace High, expired Instant and held USER_INPUT.");return;
@@ -173,10 +186,19 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       const otherId=await waitFor(()=>evaluate(w.sessionId,`chrome.tabs.query({url:${JSON.stringify(otherUrl)}}).then(t=>t[0]?.id)`),"other fixture tab");
       const otherSend=r=>evaluate(w.sessionId,`chrome.tabs.sendMessage(${otherId},${JSON.stringify(r)},{frameId:0})`);
       await waitFor(()=>otherSend({type:"AT_PING"}),"other chat attached");
-      await evaluate(otherPage,"document.querySelector('[data-testid=stop-button]').remove()");
+      await evaluate(otherPage,`(() => {
+        document.querySelector('[data-testid=stop-button]').remove();
+        const trigger=document.createElement("button"); trigger.textContent="Instant";trigger.setAttribute("aria-label","Select ChatGPT model");
+        trigger.setAttribute("aria-haspopup","menu");trigger.setAttribute("aria-expanded","false");document.querySelector("textarea").after(trigger);
+        trigger.onclick=()=>{const menu=document.createElement("div");menu.setAttribute("role","menu");trigger.setAttribute("aria-expanded","true");
+          menu.innerHTML='<span role="status">Instant, 1 of 5.</span><input type="range" min="0" max="4" value="0">';
+          document.body.append(menu); menu.onkeydown=e=>{if(e.key==="Escape"){menu.remove();trigger.setAttribute("aria-expanded","false")}};};
+      })()`);
       await waitFor(async()=> (await otherSend({type:"START_LOGIC",message:"Continue",limit:1})).running,"other chat starts ordinary Logic Mode");
       await waitFor(()=>evaluate(otherPage,"window.fixtureSends===1"),"other chat submits its automatic message");
       await call("Target.closeTarget",{targetId:otherTab.targetId});
+      await click("refresh");
+      await waitFor(()=>ui("document.getElementById('adaptive-overview').textContent.includes('Automatic 1')"),"independent chat enrollment reflected");
       await click("adaptive-check");await action("delivered");await phase("Waiting for a completed response");
       await set("adaptive-input","Fixture completed.\n[[LOGIC:SUMMARY: Conflicting checks.]]\n[[LOGIC:CONTINUE:HIGH]]");
       await click("adaptive-check");await action("output");await phase("Requested HIGH");
@@ -201,7 +223,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       const exportName=await waitFor(()=>fs.readdirSync(downloads).find(name=>name.endsWith(".encrypted.json")),"encrypted recovery download");
       const envelope=JSON.parse(fs.readFileSync(path.join(downloads,exportName),"utf8"));
       const phases=await ui("SettingsBackup.decryptBackup("+JSON.stringify(envelope)+",'invented test passphrase').then(b=>Object.values(b.records.adaptiveLogicV1.sessions).map(s=>s.phase))");
-      assert.deepEqual(phases,["uncertain"]);
+      assert.deepEqual(phases.sort(),["automatic","uncertain"]);
       const exit=once(browser,"exit");
       await call("Browser.close");await exit;cdp.close();
       fs.rmSync(path.join(profile,"DevToolsActivePort"),{force:true});

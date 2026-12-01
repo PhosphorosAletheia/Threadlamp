@@ -2,7 +2,7 @@
 
 ## Automatic Logic Mode
 
-In the local dashboard, select a saved conversation and open **Reasoning**. Under **Profile settings and usage observations**, enable **Allow per-chat adaptive enrollment** and save. Choose **Enable automatic reasoning for this chat**, then **Start Logic Mode**. Use **Resume Logic Mode** to read a completed response that already has a Logic control. Enabling automatic reasoning alone sends nothing.
+Choose **Start Logic Mode** in the popup or dashboard. Threadlamp prepares automatic reasoning for that conversation and includes the permitted effort tags in its first message. **Resume Logic Mode** reads the current response without sending the startup instructions again. The local **Reasoning** panel lets you restrict available levels or switch to owner-assisted controls.
 
 A new cycle starts at Instant. When a completed response ends with `[[LOGIC:CONTINUE:MEDIUM]]` or `[[LOGIC:CONTINUE:HIGH]]`, Threadlamp opens that chat’s visible picker, selects the requested level and sends the configured follow-up, including the next queued instruction. The slider must settle on the matching numbered level and the closed control must show that level at Send. If the picker is above High, ambiguous or unresponsive, inspect the banner and resume after resolving it. An explicit pause or a request for user input still holds the chat. Use the regular dashboard or popup controls to operate the run.
 
