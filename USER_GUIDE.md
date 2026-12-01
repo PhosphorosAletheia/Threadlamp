@@ -424,4 +424,4 @@ prove that a remote task completed or that a message was delivered.
 
 ## Adaptive effort for the next response
 
-Select an agent and open **Reasoning** in the local dashboard to start or upgrade one conversation in Instant, review its requests for Medium or High and reconcile each manual submission. Enabling the option holds legacy automatic sends across the profile. [Setup, example and recovery](docs/ADAPTIVE_REASONING.md)
+Select an agent and open **Reasoning** in the local dashboard to start or upgrade one conversation in Instant, review its requests for Medium or High and reconcile each manual submission. Other conversations keep their automatic follow-ups and heartbeats. [Setup, example and recovery](docs/ADAPTIVE_REASONING.md)

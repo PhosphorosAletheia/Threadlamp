@@ -81,10 +81,10 @@ SPDX-License-Identifier: MPL-2.0 -->
             <p id="adaptive-remote" hidden>Use the local extension dashboard to confirm modes and delivery.</p>
             <div id="adaptive-local">
               <details><summary>Profile settings and usage observations</summary>
-                <label><input type="checkbox" id="adaptive-enabled"> Enable owner-assisted Logic Mode for this profile</label>
-                <p>While enabled, use Reasoning for managed messages. Select the mode and submit each prepared message in ChatGPT.</p>
+                <label><input type="checkbox" id="adaptive-enabled"> Allow per-chat adaptive enrollment</label>
+                <p>Choose Start or Upgrade to enroll the selected chat. Other agents keep their automatic follow-ups and heartbeats.</p>
                 <label><input type="checkbox" id="adaptive-MEDIUM"> Permit Medium</label><label><input type="checkbox" id="adaptive-HIGH"> Permit High</label>
-                <label>Resource policy <select id="adaptive-resource"><option value="normal">Use permitted modes</option><option value="instant">Instant only</option><option value="paused">Suspend managed work</option><option value="provider_limit">Provider limit reached</option></select></label>
+                <label>Resource policy <select id="adaptive-resource"><option value="normal">Use permitted modes</option><option value="instant">Instant only</option><option value="paused">Pause all managed chats</option><option value="provider_limit">Provider limit reached (all chats)</option></select></label>
                 <button type="button" data-adaptive="settings">Save profile settings</button>
                 <label>Allowance category <input id="adaptive-category" maxlength="80"></label><label>Observed percentage <input type="number" min="0" max="100" step="any" id="adaptive-value"></label><select id="adaptive-direction" aria-label="Percentage meaning"><option value="remaining">Remaining</option><option value="used">Used</option></select><label>Reset time, if known <input id="adaptive-reset" type="datetime-local"></label>
                 <button type="button" data-adaptive="quota">Record current observation</button>

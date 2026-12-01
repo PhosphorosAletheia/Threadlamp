@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.1 beta 1
+
+- Adaptive enrollment now applies to the selected conversation. Other agents continue sending automatic follow-ups and running scheduled heartbeats. Explicit account-wide resource holds still apply.
+
 ## 1.22.0 beta 1
 
 - Added the opt-in Reasoning dashboard for owner-assisted Logic Mode. New conversations start in Instant and can request Medium or High. The first omitted elevated renewal gets one reminder turn. A second omission expires it.

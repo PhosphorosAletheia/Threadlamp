@@ -190,3 +190,19 @@ test("idle creates an hourly schedule and rollover carries its pause through a p
   await f.output("[[LOGIC:IDLE]]");assert.equal(schedules().length,1);assert.equal(schedules()[0].url,f.target.url);
   assert.equal(schedules()[0].phase,"paused");assert.equal(schedules()[0].nextRunAt,null);
 });
+
+test("enrollment leaves other heartbeats alone, including in the same project",async()=>{
+  const f=fixture(), other={url:address("two"),tabId:43};
+  await f.settings();
+  assert.equal(await f.scheduled(other,123),false);
+  await f.act("start");
+  assert.equal(await f.scheduled(other,123),false);
+  assert.equal(await f.scheduled(f.target,123),true);
+  for(const resource of ["paused","provider_limit"]){
+    await f.settings({resource});
+    assert.equal(await f.scheduled(other,123),true);
+  }
+  await f.settings({enabled:false});
+  assert.equal(await f.scheduled(other,123),false);
+  assert.equal(await f.scheduled(f.target,123),true);
+});

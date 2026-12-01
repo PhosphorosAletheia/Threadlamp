@@ -2614,6 +2614,7 @@ ${LOGIC_START_PROMPT}
   }
 
   async function ensureHandoffModel(runId, composer, expectedDraft, expectedUrl, projectSegment, timeoutMs = SEND_ENABLE_TIMEOUT_MS) {
+    await dispatchPolicy.ready;
     const assertUnchanged = () => {
       requireLegacyDispatch();
       if (window.location.href !== expectedUrl || !destinationMatchesProject(projectSegment)) {

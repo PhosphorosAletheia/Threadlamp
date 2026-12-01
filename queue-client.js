@@ -134,28 +134,33 @@ globalThis.ThreadlampDispatchPolicy = class {
       }
       if (m.type==="AD_REFRESH") {
         this.epoch++; this.fenced=false; this.permit=null;
-        this.refresh().then(()=>{onUpdate();reply({ok:true});},()=>reply({ok:false}));
+        this.pending=this.refresh();
+        this.pending.then(()=>{onUpdate();reply({ok:true});},()=>reply({ok:false}));
         return true;
       }
       return false;
     };
     chrome.runtime.onMessage.addListener(this.listener);
-    this.ready=this.refresh();
+    this.pending=this.refresh();
+  }
+  get ready() {
+    this.held(window.location.href);
+    return this.pending;
   }
   async refresh() {
-    const epoch=this.epoch, url=window.location.href;
+    const epoch=++this.epoch, url=window.location.href;
     this.requesting=url;
     try {
       const result=await chrome.runtime.sendMessage({type:"AD_POLICY", url});
       if(epoch===this.epoch && result?.ok && url===window.location.href)
-        this.permit={url,held:result.held!==false,all:result.all===true,enrolled:result.enrolled===true,queueable:result.queueable===true};
+        this.permit={url,held:result.held!==false,enrolled:result.enrolled===true,queueable:result.queueable===true};
     } catch { /* A missing worker holds legacy sends. */ }
     finally {if(epoch===this.epoch) this.requesting=null;}
   }
   held(url) {
     if(this.fenced) return true;
-    if(this.permit && (this.permit.all || this.permit.url===url)) return this.permit.held;
-    if(this.requesting!==url) this.ready=this.refresh();
+    if(this.permit?.url===url) return this.permit.held;
+    if(this.requesting!==url) this.pending=this.refresh();
     return true;
   }
   enrolled(url) {return !this.fenced && this.permit?.url===url && this.permit.enrolled;}

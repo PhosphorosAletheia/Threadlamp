@@ -159,14 +159,31 @@
     const failed = results.find(result => result.status === "rejected");
     if (failed) throw failed.reason;
   }
-  async function permission(url, tabId) {
-    const db=await read();
-    const profileHold=db.enabled || ["paused","provider_limit"].includes(db.resource);
-    if (!Object.keys(db.sessions).length) return {held:profileHold,all:true,enrolled:false};
-    let session;
-    try { session=db.sessions[AdaptiveQueue.identity(url,tabId).key]; } catch { /* Other ChatGPT routes cannot own a session. */ }
-    return {held:profileHold || !!session,all:false,enrolled:!!session,
+  const globalHold = resource => ["paused","provider_limit"].includes(resource);
+  function chatPolicy(db, url, tabId) {
+    let session, awaitingBind = false;
+    try {
+      const id = AdaptiveQueue.identity(url,tabId);
+      session = db.sessions[id.key];
+      if (!session && id.chat) {
+        const landingKey=JSON.stringify([id.origin,id.project,"tab",tabId]);
+        awaitingBind=db.sessions[landingKey]?.phase==="uncertain";
+      }
+    } catch { /* Other ChatGPT routes cannot own a session. */ }
+    return {held:globalHold(db.resource) || !!session || awaitingBind,enrolled:!!session,
       queueable:!!session && !["transferred","stopped"].includes(session.phase)};
+  }
+  let policyCommit = null, policyRevision = 0;
+  async function permission(url, tabId) {
+    // Newly opened or navigating documents can miss the initial tab broadcast.
+    // A permission read spanning an enrollment must use the committed ledger.
+    let db, revision;
+    do {
+      if (policyCommit) await policyCommit;
+      revision=policyRevision;
+      db=await read();
+    } while (policyCommit || revision!==policyRevision);
+    return chatPolicy(db,url,tabId);
   }
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
     if(request?.type!=="AD_POLICY") return false;
@@ -199,6 +216,7 @@
     return AdaptiveQueue.serial(async () => {
       const db=await read(), payload=request.payload || {}, op=payload.op, t=request.target;
       check(request.revision === db.revision,"Adaptive state changed. Refresh and review before repeating this action.");
+      const previouslyHeld=globalHold(db.resource);
       const now=Date.now(), snap=await verify(t), identity=AdaptiveQueue.identity(t.url,t.tabId);
       check(snap.contentVersion === chrome.runtime.getManifest().version, "Reattach the current extension before reviewing this agent.");
       const all=(await chrome.storage.local.get(AdaptiveQueue.key))[AdaptiveQueue.key] || {};
@@ -304,14 +322,27 @@
       validate(db);
       if (all[key] || queue.version || queue.items.length) all[key]=queue;
       check(JSON.stringify(db).length<=1800000 && JSON.stringify(all).length<=2000000, "Local adaptive or queue storage is full.");
-      const notifyAll = op==="settings";
-      const tabs = notifyAll ? await chrome.tabs.query(supportedPages) : (await chrome.tabs.query(supportedPages)).filter(tab =>
-        [t.tabId,s?.tabId].includes(tab.id) || tab.url===t.url || tab.url===s?.sourceUrl);
+      const holdChanged = previouslyHeld !== globalHold(db.resource);
+      const enrolling = ["start","upgrade","rollover","bind"].includes(op);
+      const affectedKeys = new Set([key,payload.source]);
+      const affected = tab => {
+        if (holdChanged || tab.id===t.tabId) return true;
+        try { return affectedKeys.has(AdaptiveQueue.identity(tab.url,tab.id).key); }
+        catch { return false; }
+      };
+      // Editing the enrollment preference alone changes no chat's send permission.
+      let tabs = [], releasePolicy;
+      if (enrolling || holdChanged) policyCommit=new Promise(resolve=>{releasePolicy=resolve;});
       try {
-        if (op==="settings") await signal("AD_FENCE",tabs);
+        if (op!=="settings" || holdChanged) tabs=(await chrome.tabs.query(supportedPages)).filter(affected);
+        if (enrolling || holdChanged && globalHold(db.resource)) {
+          await signal("AD_FENCE",tabs);
+          if (enrolling) await verify(t);
+        }
         await chrome.storage.local.set({[KEY]:db,[AdaptiveQueue.key]:all,[GATE]:{revision:db.revision},...schedule?.storage});
         if (schedule) await schedule.refresh();
       } finally {
+        if (releasePolicy) {policyRevision++;policyCommit=null;releasePolicy();}
         await signal("AD_REFRESH",tabs);
       }
       return {ok:true,adaptive:snapshot(db),prepared};
@@ -323,7 +354,7 @@
     return AdaptiveQueue.serial(async () => {
       const db=await read();
       const s=db.sessions[AdaptiveQueue.identity(schedule.url,schedule.tabId).key];
-      if (!db.enabled && !s && !["paused","provider_limit"].includes(db.resource)) return false;
+      if (!chatPolicy(db,schedule.url,schedule.tabId).held) return false;
       if (db.enabled && s?.phase==="idle" && !s.paused && !["paused","provider_limit"].includes(db.resource)
         && schedule.enabled && !schedule.suspendUntilIdle && !["paused","disabled","blocked"].includes(schedule.phase)
         && (s.slot?.id!==schedule.id || s.slot.at!==slot)) {

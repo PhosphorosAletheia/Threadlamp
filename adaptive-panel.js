@@ -30,9 +30,9 @@
     session=db.sessions.find(s=>s.key===agent.adaptiveKey || s.url===agent.url &&
       (s.tabId===agent.tabId || /\/c\//.test(agent.url) && !agent.url.includes("local-chatgpt")));
     const state=session, now=Date.now();
-    const policyHold = !db.enabled || ["paused","provider_limit"].includes(db.resource);
+    const policyHold = ["paused","provider_limit"].includes(db.resource);
     const counts=Object.fromEntries(["INSTANT","MEDIUM","HIGH","UNKNOWN"].map(m=>[m,db.sessions.filter(s=>s.selected===m).length]));
-    $("adaptive-overview").textContent=(policyHold ? "Profile hold ("+db.resource+(db.enabled ? "" : ", disabled")+"). " : "") + Object.entries(counts).map(([m,n])=>m+" "+n).join(" · ") + " · Pending "+db.sessions.filter(s=>s.pending).length+
+    $("adaptive-overview").textContent=(policyHold ? "Profile hold ("+db.resource+"). " : db.enabled ? "" : "Adaptive enrollment disabled. ") + Object.entries(counts).map(([m,n])=>m+" "+n).join(" · ") + " · Pending "+db.sessions.filter(s=>s.pending).length+
       " · Held "+db.sessions.filter(s=>s.paused || ["input","uncertain","protocol","stopped"].includes(s.phase) || s.selected==="ABOVE_CEILING" || !db.enabled || ["paused","provider_limit"].includes(db.resource)).length+
       " · Elevated for 3+ turns "+db.sessions.filter(s=>s.streak>=3).length;
     $("adaptive-state").textContent= state ? [

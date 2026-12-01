@@ -1,7 +1,7 @@
 # Threadlamp privacy notice
 
 Publisher: [Phosphoros Research](https://phosphoros-research.pages.dev/).
-Applies to Threadlamp 1.22.0 beta 1. Updated December 1, 2026.
+Applies to Threadlamp 1.22.1 beta 1. Updated December 1, 2026.
 
 ## Data handled
 
