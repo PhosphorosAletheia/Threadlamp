@@ -36,6 +36,9 @@ function analyze(input,sourceVersion,now=Date.now()) {
     if(!group){group={reason:event.reason,contentVersion:event.contentVersion,workerVersion:event.workerVersion,
       occurrenceCount:0,firstAt:event.at,lastAt:event.at,tabs:new Set(),frames:[]};groups.set(key,group);}
     if(!duplicate)group.occurrenceCount++;
+    if(event.fault && (!group.lastFault || event.at >= group.lastFault.at)) {
+      group.lastFault={at:event.at,tabId:event.tabId,...event.fault};
+    }
     group.firstAt=Math.min(group.firstAt,event.at);group.lastAt=Math.max(group.lastAt,event.at);group.tabs.add(event.tabId);
     for(const frame of event.frames||[])if(!group.frames.some(f=>f.line===frame.line && f.column===frame.column))group.frames.push(frame);
   }

@@ -41,7 +41,11 @@ No report is sent to OpenRouter or another external service by this command.
   versions observed in the logs. An unloaded update is a deployment issue to
   check before creating another fix for an old failure.
 - Recorded errors grouped by category and version, with duplicate events removed
-  from the counts. The private diagnostic snapshot retains the recorded sequence.
+  from the counts. The latest captured fault in each group includes its tab and
+  timestamp. For picker errors, compare the requested effort, selection stage,
+  label and actual slider position. A fractional position can indicate that the
+  control was moving at the instant of capture. Each incident retains its own
+  evidence in the private diagnostic snapshot.
 - The last logged observation for each tab. This is historical evidence, **not a
   live list of running agents**. Quiet tabs may not have a recent observation.
 - Disabled diagnostics, dropped events and full history buffers that may mean

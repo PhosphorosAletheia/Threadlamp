@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.0 beta 1
+
+- Chat errors now automatically capture the visible effort picker, final Logic control and page state for local repair reviews. Picker failures include the attempted step and requested effort.
+
 ## 1.23.9 beta 1
 
 - Logic Mode recognizes four-position effort pickers with model-prefixed labels such as **6.2 Instant**. It verifies the level and slider position before changing effort.

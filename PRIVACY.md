@@ -106,6 +106,10 @@ See [LAN setup](LAN_DASHBOARD.md) for access and retention details.
 
 ## Local diagnostics
 
+Error snapshots include recognized Logic control types, known page-error categories,
+button states and effort-picker measurements. Picker labels come from a fixed
+vocabulary. Unrecognized labels are recorded as `other`.
+
 Diagnostic recording is enabled by default and can be disabled or cleared from
 Dashboard Settings. It stores only allowlisted metadata: versions, timestamps,
 tab IDs, anonymized project/chat references, automation states, error categories,

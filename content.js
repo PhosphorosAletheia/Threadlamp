@@ -181,6 +181,64 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
     } catch { /* Partial structure is still useful; never interrupt automation. */ }
     return ThreadlampDiagnosticSchema.snapshot({...result, ...extra});
   }
+  // Take a read-only sample on a fault. Fields are allowlisted again at export.
+  const sendFaults = new WeakMap();
+  function captureFault(picker, clickAttempted) {
+    if (!diagnosticContentVersion) return undefined;
+    const fault = {mode:state.mode, phase:state.logicPhase, sendAttempted:clickAttempted};
+    try {
+      fault.pageVisible = document.visibilityState === "visible";
+      fault.online = navigator.onLine;
+      fault.sendEnabled = buttonIsEnabled(findSendButton());
+      const assistant = latestMessageSnapshot("assistant");
+      fault.control = assistant.element ? parseLogicFlag(assistant.text) : "absent";
+      const notice = findConnectionErrorNotice();
+      fault.notice = notice ? (normalizeText(notice.textContent).includes(STREAM_ERROR_MESSAGE) ? "message_stream_error" : "delivery_timeout")
+        : findConversationLoadError() ? "conversation_load_failed" : "none";
+    } catch { /* Keep partial evidence if a tab is unloading. */ }
+    try {
+      if (picker) Object.assign(fault, picker.evidence());
+      const control = findThinkingControl(findComposer());
+      const menu = modelMenu(control);
+      const label = text => {
+        const match = /^(?:6\.2\s*)?(instant|medium|high|extra high|pro|thinking effort)(?:, (\d+) of (\d+)\.?)?$/.exec(text);
+        return match?.[1] || (text ? "other" : "empty");
+      };
+      fault.trigger = label(pickerText(control));
+      fault.qualifiedTrigger = /^6\.2/.test(pickerText(control));
+      const expanded = control?.getAttribute("aria-expanded");
+      fault.expanded = expanded === "true" ? "open" : expanded === "false" ? "closed" : "unknown";
+      fault.menuCount = visibleThinkingMenus().length;
+      fault.menuMatched = !!menu;
+      if (menu) {
+        const visible = selector => [...menu.querySelectorAll(selector)].filter(isVisible);
+        const sliders = visible("[role='slider'],input[type='range']");
+        const statuses = visible("[role='status']");
+        const headings = visible("[role='menuitem'][aria-label='Select model']");
+        fault.sliderCount = sliders.length;
+        fault.statusCount = statuses.length;
+        fault.headingCount = headings.length;
+        if (statuses.length === 1) fault.status = label(pickerText(statuses[0]));
+        if (headings.length === 1) fault.heading = label(pickerText(headings[0]));
+        if (sliders.length === 1) {
+          const slider = sliders[0], native = slider.matches("input[type=range]");
+          fault.sliderType = native ? "range" : "aria";
+          fault.sliderEnabled = buttonIsEnabled(slider);
+          const valueText = (slider.getAttribute("aria-valuetext") || "").trim().toLowerCase();
+          fault.valueText = label(valueText);
+          const ordinal = /, (\d+) of (\d+)\.?$/.exec(pickerText(statuses[0]) || valueText || pickerText(headings[0]));
+          if (ordinal) { fault.labelIndex = Number(ordinal[1]); fault.labelTotal = Number(ordinal[2]); }
+          for (const [key, aria, prop] of [["min","aria-valuemin","min"],["max","aria-valuemax","max"],["position","aria-valuenow","value"]]) {
+            const raw = slider.getAttribute(aria) ?? (native ? slider[prop] : "");
+            if (typeof raw === "string" && raw.trim() && Number.isFinite(Number(raw))) fault[key] = Number(raw);
+          }
+          if (fault.position !== undefined) fault.fractional = !Number.isInteger(fault.position);
+          fault.settledAndRecognized = !!verifiedEffort(menu);
+        }
+      }
+    } catch { /* Picker evidence is optional on other layouts. */ }
+    return fault;
+  }
   function recordDiagnostic(event, extra = {}) {
     if (!controllerLive()) return;
     if (typeof ThreadlampDiagnosticSchema === "undefined") return;
@@ -189,6 +247,7 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
         const match = line.match(/chrome-extension:\/\/[a-p]{32}\/(content\.js):(\d+):(\d+)/);
         return match ? [{file:match[1], line:Number(match[2]), column:Number(match[3])}] : [];
       }).slice(0,5) : undefined;
+      if (ThreadlampDiagnosticSchema.capturesFault(event, extra.reason, extra.retryAttempt) && !extra.fault) extra = {...extra, fault:captureFault()};
       const request = {type:"DG_RECORD", instance:heartbeatInstanceId, event:diagnosticSnapshot({event, reason:"none", frames, ...extra})};
       void chrome.runtime.sendMessage(request).catch(() => {});
     } catch { /* A stale extension context cannot report; its version remains in earlier records. */ }
@@ -551,13 +610,13 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
     } finally { reconnectCheckpointBusy = false; }
   }
 
-  function pauseReconnect(detail) {
+  function pauseReconnect(detail, fault = captureFault()) {
     state.runId += 1;
     state.running = false; state.paused = false; state.mode = "logic";
     state.logicPhase = "recovery_paused";
     state.waitUntil = null; state.waitMinutes = null;
     reconnectPending = false;
-    setDetail(`Paused: ${detail} No prompt was resent.`, true);
+    setDetail(`Paused: ${detail} No prompt was resent.`, true, false, fault);
     void requestHomeAssistantError(state.detail);
     void reconnectMessage("LR_CLEAR").catch(() => {});
   }
@@ -2809,6 +2868,7 @@ ${LOGIC_START_PROMPT}
 
   function automaticEffortGuard(runId, target, assistant) {
     const url = window.location.href, user = latestMessageSnapshot("user");
+    let stage = "lock";
     let verifiedLabel = "", release, lockDeadline = 0;
     function unlock() {
       release?.();
@@ -2850,6 +2910,7 @@ ${LOGIC_START_PROMPT}
     }
     const closed = control => control?.getAttribute("aria-expanded") === "false" && !visibleThinkingMenus().length;
     function confirmed(composer,draft) {
+      stage = "before_send";
       check(composer,draft);
       const control = findThinkingControl(composer);
       if (!release || Date.now() >= lockDeadline || !verifiedLabel || !closed(control) || pickerText(control) !== verifiedLabel)
@@ -2859,6 +2920,7 @@ ${LOGIC_START_PROMPT}
     async function select(composer,draft) {
       if (verifiedLabel) return confirmed(composer,draft);
       await lock();
+      stage = "open";
       check(composer,draft);
       const trigger = () => findThinkingControl(composer);
       const menu = () => modelMenu(trigger());
@@ -2888,9 +2950,11 @@ ${LOGIC_START_PROMPT}
         } while (Date.now() < deadline);
         throw new Error(message);
       };
+      stage = "read";
       let current = await wait(() => verifiedEffort(menu()), "Could not confirm Instant, Medium, or High from the effort label and slider position. Review the current effort.");
       const index = AdaptiveLogic.modes.indexOf(target);
       while (current.index !== index) {
+        stage = "step";
         const step = current.index < index ? 1 : -1, next = current.index + step;
         const key = step > 0 ? "ArrowRight" : "ArrowLeft";
         check(composer,draft);
@@ -2909,6 +2973,7 @@ ${LOGIC_START_PROMPT}
           return level?.index === next && level;
         }, "The picker did not confirm the requested effort step. Automatic reasoning stopped before Send.");
       }
+      stage = "close";
       menu().dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",code:"Escape",bubbles:true,cancelable:true}));
       verifiedLabel = await wait(() => {
         const control = trigger();
@@ -2916,17 +2981,21 @@ ${LOGIC_START_PROMPT}
       }, "The closed picker did not confirm the requested effort.");
       return confirmed(composer,draft);
     }
-    return {select,confirmed,unlock};
+    function evidence() {
+      return {stage, target, sameLocation:window.location.href === url, sameUserTurn:sameTurn("user",user),
+        sameAssistantTurn:sameTurn("assistant",assistant)};
+    }
+    return {select,confirmed,unlock,evidence};
   }
 
-  function setDetail(detail, error = false, retainNotice = false) {
+  function setDetail(detail, error = false, retainNotice = false, fault) {
     if (!controllerLive()) return;
     state.error = error;
     void saveUpdateCheckpoint().catch(() => {});
     const diagnosticKey = [state.mode, state.logicPhase, state.running, state.paused, error].join(":");
     if (error || diagnosticKey !== diagnosticState) {
       diagnosticState = diagnosticKey;
-      recordDiagnostic(error ? "error" : "state", {reason:typeof ThreadlampDiagnosticSchema === "undefined" ? "other" : error ? ThreadlampDiagnosticSchema.reason(detail) : "none"});
+      recordDiagnostic(error ? "error" : "state", {fault, reason:typeof ThreadlampDiagnosticSchema === "undefined" ? "other" : error ? ThreadlampDiagnosticSchema.reason(detail) : "none"});
     }
     terminalNotice = !state.running && (error || retainNotice);
     if (!state.running && reconnectToken) void reconnectMessage("LR_CLEAR").catch(() => {});
@@ -3992,6 +4061,11 @@ ${LOGIC_START_PROMPT}
       }
       if (addition) queuedPromptNote = "Extra instructions sent with the last automatic message.";
       return true;
+    } catch (error) {
+      if (state.runId === runId && diagnosticContentVersion && error instanceof Error) {
+        sendFaults.set(error, captureFault(picker, clickAttempted));
+      }
+      throw error;
     } finally {
       picker?.unlock();
       try {
@@ -4801,7 +4875,8 @@ ${LOGIC_START_PROMPT}
       const failureDetail = error instanceof Error
         ? error.message
         : "Logic Mode stopped unexpectedly.";
-      if (reconnectAttempted) { pauseReconnect(failureDetail); return; }
+      const fault = sendFaults.get(error) || captureFault();
+      if (reconnectAttempted) { pauseReconnect(failureDetail, fault); return; }
       state.running = false;
       state.mode = "idle";
       state.logicPhase = "idle";
@@ -4812,7 +4887,7 @@ ${LOGIC_START_PROMPT}
       state.userInputBrief = "";
       state.rolloverEnabled = false;
       state.rolloverRequestId = null;
-      setDetail(failureDetail, true);
+      setDetail(failureDetail, true, false, fault);
       updateOverlay();
       if (!startupComplete && startupFailureContext) {
         void requestRolloverFailureAlerts(failureDetail, startupFailureContext);

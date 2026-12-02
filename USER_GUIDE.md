@@ -397,6 +397,13 @@ Logic flags have separate diagnostic categories. Recovery records distinguish
 message-stream errors from delivery timeouts. Rewrite request
 lengths, elapsed times, cooldown and error categories are included too. No rewrite
 text is logged.
+
+When a chat reports an error, Threadlamp samples the page immediately. The report
+includes the recognized final Logic control, Send button availability and known
+connection notices. For an automatic effort selection it also records the requested
+level, which step failed, visible picker labels from a fixed vocabulary, and the
+slider bounds and position when available. Unknown labels appear as `other`.
+You can continue using the chat once the incident is recorded.
 Message text, queued instructions, replies, titles, full URLs, and credentials are
 not included. References let us correlate events without exposing project or chat
 IDs; they change when diagnostics are cleared.

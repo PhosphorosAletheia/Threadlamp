@@ -7,6 +7,8 @@ const schema = require("../diagnostics-schema.js"), {saveReport} = require("../h
 const {contentHarness, visibleElement} = require("./rollover.test.js");
 test("handoff and reconnection trust failures are distinct from timeouts and missing flags",()=>{
   assert.equal(schema.snapshot({phase:"waiting_external"}).phase,"waiting_external");
+  assert.equal(schema.reason("Could not confirm Instant, Medium, or High from the effort label and slider position."),"effort_unconfirmed");
+  assert.equal(schema.reason("The chat's thinking effort changed before Send."),"effort_changed");
   assert.equal(schema.reason("Untrusted rollover request."),"handoff_sender");
   assert.equal(schema.reason("Untrusted reconnection request."),"reconnect_sender");
   assert.equal(schema.reason("Logic Mode paused: found the latest assistant turn (733 characters) but no valid final flag."),"logic_flag_missing");
@@ -127,4 +129,28 @@ test("queue failures retain only allowlisted operation and verification categori
   assert.equal(schema.snapshot({event:"loaded",reattachReason:"PRIVATE"}).reattachReason,undefined);
   const rejected=schema.snapshot({event:"queue_error",queueOperation:"PRIVATE_URL",queueFailure:"PRIVATE_DRAFT",queueProof:"PRIVATE_ERROR"});
   assert.equal(JSON.stringify(rejected).includes("PRIVATE"),false);
+});
+
+
+test("fault evidence survives export, helper storage and repair review through the same allowlist",async t=>{
+  const h=worker();
+  const fault={mode:"logic",phase:"starting",stage:"read",target:"INSTANT",expanded:"open",sliderCount:1,
+    min:0,max:3,position:0.1722257,fractional:true,status:"PRIVATE",heading:"instant",valueText:"other",
+    sameUserTurn:true,control:"missing",notice:"none",privateMarkup:"PRIVATE",labelTotal:10000};
+  await h.dispatch(event("error",{reason:"high_thinking",fault}),h.sender());
+  const report=(await h.dispatch({type:"DG_EXPORT"})).report;
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"threadlamp-fault-mirror-"));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  await saveReport(dir,report);
+  const mirrored=JSON.parse(fs.readFileSync(path.join(dir,"latest.json"),"utf8"));
+  const captured=mirrored.incidents[0].events.at(-1).fault;
+  assert.equal(captured.position,0.172);assert.equal(captured.fractional,true);
+  assert.equal(captured.stage,"read");assert.equal(captured.phase,"starting");assert.equal(captured.heading,"instant");
+  assert.equal(captured.labelTotal,undefined);assert.equal(captured.status,undefined);
+  assert.equal(JSON.stringify(mirrored).includes("PRIVATE"),false);
+  const {analyze}=require("../scripts/repair_check.js");
+  assert.equal(analyze(mirrored,report.workerVersion).summary.errorGroups[0].lastFault.position,0.172);
+  assert.equal(schema.snapshot({event:"state",fault}).fault,undefined);
+  assert.equal(schema.snapshot({event:"state",reason:"delivery_timeout",fault}).fault.position,0.172);
+  assert.equal(schema.snapshot({event:"reconnect_start",retryAttempt:2,fault}).fault,undefined);
 });

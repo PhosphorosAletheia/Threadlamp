@@ -199,7 +199,25 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         assert.deepEqual(await evaluate(page,"window.sentModes"),[]);
         if (fault!=="qualified-change") assert.equal(await evaluate(page,"document.querySelector('textarea').value"),"");
         assert.equal(status.queuedPrompts.length,1);
-        console.log("Automatic send held on "+fault+".");return;
+        const evidence = await waitFor(async()=>{
+          const {report}=await heartbeat({type:"DG_EXPORT"});
+          return report?.incidents.flatMap(i=>i.events).findLast(e=>e.event==="error" && e.tabId===tabId && e.fault)?.fault;
+        },"automatic incident capture");
+        assert.equal(evidence.mode,"logic");
+        assert.equal(evidence.target,"INSTANT");
+        assert.equal(evidence.sendAttempted,false);
+        if (fault==="unconfirmed") {
+          assert.equal(evidence.stage,"step");
+          assert.equal(evidence.menuMatched,true);
+          assert.equal(evidence.position,2);
+          assert.equal(evidence.status,"high");
+        }
+        if (fault==="qualified-change") {
+          assert.equal(evidence.stage,"before_send");
+          assert.equal(evidence.trigger,"high");
+          assert.equal(evidence.expanded,"closed");
+        }
+        console.log("Automatic send held on "+fault+" and captured the incident.");return;
       }
       for(let n=1;n<=5;n++) {
         try {await waitFor(()=>evaluate(page,"window.sentModes.length>="+n),"automatic turn "+n,80000);}

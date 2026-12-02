@@ -7,7 +7,7 @@
     "draft_cleared", "thinking_verified", "prompt_written", "send_attempt", "send_observed", "handoff_complete", "handoff_receipt_retry",
     "identity_adopted", "identity_rejected", "reconnect_start", "reconnect_restored", "page_hidden", "overlay_restored",
     "summary_start", "summary_ready", "summary_error", "summary_skipped", "rewrite_ready", "rewrite_error", "queue_error", "queue_move_retry", "update_restored", "update_resume_blocked"]);
-  const reasons = new Set(["none", "other", "chat_changed", "project_changed", "draft_changed", "high_thinking", "handoff_model",
+  const reasons = new Set(["none", "other", "chat_changed", "project_changed", "draft_changed", "high_thinking", "handoff_model", "effort_unconfirmed", "effort_changed", "effort_busy",
     "context_invalidated", "receipt_rejected", "delivery_timeout", "message_stream_error", "conversation_load_failed", "send_unavailable", "handoff_unverified", "handoff_sender", "reconnect_sender", "logic_flag_missing",
     "notification_failed", "server_error", "conversation_limit", "summary_timeout", "summary_network",
     "summary_cancelled", "summary_response", "summary_rate_limit", "summary_cooldown", "summary_access",
@@ -31,6 +31,9 @@
   function reason(value) {
     const text = String(value || "").slice(0, 2000);
     for (const [code, pattern] of [
+      ["effort_unconfirmed", /could not confirm instant, medium, or high|picker did not confirm the requested effort|could not identify the thinking-effort menu/i],
+      ["effort_changed", /thinking effort changed before send/i],
+      ["effort_busy", /another chat is changing thinking effort/i],
       ["queue_storage", /queue storage error/i],
       ["handoff_sender", /untrusted rollover request/i],
       ["reconnect_sender", /untrusted reconnection request/i],
@@ -46,11 +49,40 @@
     ]) if (pattern.test(text)) return code;
     return text ? "other" : "none";
   }
+  const effortLabels = ["instant", "medium", "high", "extra high", "pro", "thinking effort", "other", "empty"];
+  function capturesFault(event, reason, retryAttempt) {
+    return ["error","queue_error","identity_rejected"].includes(event)
+      || (event === "reconnect_start" && !(retryAttempt > 1))
+      || (event === "state" && reason === "delivery_timeout");
+  }
+  function faultSnapshot(raw) {
+    if (!raw || typeof raw !== "object") return undefined;
+    const out = {};
+    for (const [key, allowed] of Object.entries({
+      mode:[...modes], phase:[...phases], control:["continue","user_input","wait","invalid_wait","idle","missing","absent"],
+      notice:["delivery_timeout","message_stream_error","conversation_load_failed","none"],
+      stage:["lock","open","read","step","close","before_send"], target:["INSTANT","MEDIUM","HIGH"],
+      trigger:effortLabels, status:effortLabels, heading:effortLabels, valueText:effortLabels,
+      expanded:["open","closed","unknown"], sliderType:["range","aria"]
+    })) if (allowed.includes(raw[key])) out[key] = raw[key];
+    for (const key of ["menuCount","sliderCount","statusCount","headingCount","labelIndex","labelTotal"]) {
+      if (Number.isInteger(raw[key]) && raw[key] >= 0 && raw[key] <= 32) out[key] = raw[key];
+    }
+    for (const key of ["min","max","position"]) {
+      if (Number.isFinite(raw[key]) && Math.abs(raw[key]) <= 100) out[key] = Math.round(raw[key]*1000)/1000;
+    }
+    for (const key of ["pageVisible","online","sendEnabled","menuMatched","sliderEnabled","fractional",
+      "qualifiedTrigger","sameLocation","sameUserTurn","sameAssistantTurn","settledAndRecognized","sendAttempted"]) {
+      if (typeof raw[key] === "boolean") out[key] = raw[key];
+    }
+    return out;
+  }
   function snapshot(input = {}) {
     input = input && typeof input === "object" ? input : {};
     const out = {event: events.has(input.event) ? input.event : "error", reason: reasons.has(input.reason) ? input.reason : "other",
       contentVersion: version(input.contentVersion), mode: modes.has(input.mode) ? input.mode : "idle",
       phase: phases.has(input.phase) ? input.phase : "idle"};
+    if (capturesFault(out.event, out.reason, input.retryAttempt) && input.fault) out.fault = faultSnapshot(input.fault);
     for (const key of numbers) if (Number.isInteger(input[key]) && input[key] >= 0 && input[key] <= 10000000) out[key] = input[key];
     for (const key of booleans) if (typeof input[key] === "boolean") out[key] = input[key];
     if (["Q_LOAD", "Q_SAVE", "Q_RESERVE", "Q_SETTLE", "Q_MOVE", "Q_HANDOFF"].includes(input.queueOperation)) out.queueOperation = input.queueOperation;
@@ -82,7 +114,7 @@
         reason:reasons.has(item?.reason) ? item.reason : "other",
         events:(Array.isArray(item?.events) ? item.events : []).slice(-40).map(entry)}))};
   }
-  const api = {events, reason, snapshot, entry, report, version};
+  const api = {events, reason, capturesFault, snapshot, entry, report, version};
   if (typeof module !== "undefined") module.exports = api;
   else globalThis.ThreadlampDiagnosticSchema = api;
 })();
