@@ -19,8 +19,22 @@ test("the same run draws a fresh delay for each send, including both endpoints",
   assert.equal(draws.length, 0);
 });
 
-test("logic, quick prompts, and dashboard sends all wait before clicking", async () => {
-  for (const path of ["logic", "quick", "dashboard"]) {
+test("composer Continue and Status send once as soon as Send is ready", async () => {
+  for (const prompt of ["continue", "status"]) {
+    let draws = 0, elapsed = 0;
+    const page = fixture([], {sendDelayRandom: () => { draws++; return 0; }});
+    page.hide();
+    page.api.state.running = false;
+    page.onTick(time => { elapsed = time; });
+    await page.api.sendQuickPrompt(prompt);
+    assert.deepEqual(page.sends, [prompt]);
+    assert.equal(draws, 0);
+    assert.equal(elapsed, 0);
+  }
+});
+
+test("Logic Mode and dashboard sends wait before clicking", async () => {
+  for (const path of ["logic", "dashboard"]) {
     let draws = 0, now = 0;
     const page = fixture([], {sendDelayRandom: () => { draws++; return 1 - Number.EPSILON; }});
     page.hide();
@@ -37,7 +51,6 @@ test("logic, quick prompts, and dashboard sends all wait before clicking", async
       click();
     };
     if (path === "logic") await page.api.submitMessage(1, "Continue", "Sending");
-    else if (path === "quick") await page.api.sendQuickPrompt("continue");
     else {
       const target = page.api.dashboardSnapshot();
       assert.equal((await page.api.executeDashboardCommand({target, action:"status", commandId:"delay-success"})).ok, true);
@@ -50,8 +63,8 @@ test("logic, quick prompts, and dashboard sends all wait before clicking", async
   }
 });
 
-test("an edited draft during the delay is preserved for all three send paths", async () => {
-  for (const path of ["logic", "quick", "dashboard"]) {
+test("an edited draft during the delay is preserved for both delayed send paths", async () => {
+  for (const path of ["logic", "dashboard"]) {
     const page = fixture([], {sendDelayRandom: () => 0});
     page.hide();
     page.api.state.running = path === "logic";
@@ -60,8 +73,6 @@ test("an edited draft during the delay is preserved for all three send paths", a
     });
     if (path === "logic") {
       await assert.rejects(page.api.submitMessage(1, "Continue", "Sending"), /draft changed/);
-    } else if (path === "quick") {
-      await page.api.sendQuickPrompt("continue");
     } else {
       const target = page.api.dashboardSnapshot();
       const result = await page.api.executeDashboardCommand({target, action:"status", commandId:"delay-edit"});

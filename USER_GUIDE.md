@@ -165,7 +165,7 @@ Activity contains up to 300 recent local events. Dismissing an event does not an
 the underlying request. Clear history removes event history; it is not a command
 to delete all saved agent metadata, schedules, or credentials.
 
-Threadlamp waits a randomly selected 15–60 seconds before each message it sends to ChatGPT, including quick prompts, dashboard replies, and heartbeat messages. The chat banner counts down to the end of each delay. Typing and pressing Send yourself still works immediately.
+The **Continue** and **Status** buttons beside the chat input send immediately when ChatGPT is ready. Logic Mode messages (including automatic Continue, Status, and heartbeat messages) and dashboard sends use a fresh 15–60 second delay. The chat banner shows the countdown.
 
 ## Heartbeats
 

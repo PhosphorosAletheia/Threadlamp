@@ -3408,9 +3408,22 @@ ${LOGIC_START_PROMPT}
     const chatTitle = currentConversationTitle();
     const url = window.location.href, runId = state.runId;
     const userBefore = latestMessageSnapshot("user");
+    const assistantBefore = latestMessageSnapshot("assistant");
+    function verifyQuickDraft(expected) {
+      requireController();
+      requireLegacyDispatch();
+      const assistant = latestMessageSnapshot("assistant");
+      if (window.location.href !== url || state.runId !== runId || state.running
+        || findComposer() !== composer || !composerDraftMatches(composer, expected)
+        || assistant.element !== assistantBefore.element || assistant.text !== assistantBefore.text
+        || snapshotChanged(latestMessageSnapshot("user"), userBefore) || isGenerating()) {
+        throw new Error("The chat or draft changed while preparing the quick prompt. No message was sent.");
+      }
+    }
 
     try {
       await blockUpdateCheckpoint();
+      verifyQuickDraft("");
       if (!writeToComposer(composer, prompt)) {
         throw new Error("ChatGPT did not accept the quick prompt.");
       }
@@ -3421,14 +3434,9 @@ ${LOGIC_START_PROMPT}
       );
       if (!enabled) throw new Error("The ChatGPT Send button did not become available.");
 
-      if (!await waitBeforeSend(runId)) return;
+      verifyQuickDraft(prompt);
       const sendButton = findSendButton();
       if (!buttonIsEnabled(sendButton)) throw new Error("The ChatGPT Send button is unavailable.");
-      if (window.location.href !== url || state.runId !== runId || state.running
-        || findComposer() !== composer || !composerDraftMatches(composer, prompt)
-        || snapshotChanged(latestMessageSnapshot("user"), userBefore) || isGenerating()) {
-        throw new Error("The chat or draft changed while preparing the quick prompt. No message was sent.");
-      }
       recordDiagnostic("send_attempt", {expectedLength:prompt.length, draftMatchesExpected:composerDraftMatches(findComposer(), prompt)});
       requireController();
       requireLegacyDispatch();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.7 beta 1
+
+- The Continue and Status buttons beside the chat input send as soon as ChatGPT is ready. Logic Mode keeps its random send delay.
+
 ## 1.23.6 beta 1
 
 - The Logic Mode startup prompt explains when to finish, ask for input, wait, or continue. Ordinary follow-ups now include a short effort note and leave the next outcome open.
