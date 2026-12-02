@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.2 beta 1
+
+- Active Logic Mode follow-ups can resume after an extension reload during the send countdown. Background tabs verify the saved conversation when Chrome next runs their timer.
+
 ## 1.24.1 beta 1
 
 - Typing in the chat composer cancels a pending send. During a Logic Mode follow-up, Threadlamp waits for your message and reads the next response’s Logic flag. Queued instructions stay queued.

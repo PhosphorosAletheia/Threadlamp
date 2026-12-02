@@ -506,7 +506,7 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
       return;
     }
     const url = window.location.href, runId = state.runId;
-    let restoringRunId = runId;
+    let restoringRunId = runId, submittedTurnMatches;
     try {
       const result = await updateRecoveryMessage("UR_CLAIM");
       if (!controllerLive() || state.runId !== runId || window.location.href !== url) return;
@@ -524,12 +524,13 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
         terminalNotice=saved.paused || saved.error;updateOverlay();return;
       }
       const started=Date.now();let readySince=null;
-      while (controllerLive() && state.runId === runId && Date.now()-started < 15000) {
+      while (controllerLive() && state.runId === runId) {
         if (window.location.href !== url) throw new Error("The chat changed during update recovery.");
         if (composerText(findComposer())) throw new Error("A draft is present and was preserved.");
         if (findConnectionErrorNotice() || reconnectPageError() || hasMaximumLengthNotice()) throw new Error("The chat has an error that needs review.");
         const user=latestMessageSnapshot("user"), assistant=latestMessageSnapshot("assistant");
-        const matches = findComposer() && user.element && await reconnectUserHash(user) === saved.userHash
+        submittedTurnMatches = Boolean(user.element && await reconnectUserHash(user) === saved.userHash);
+        const matches = findComposer() && submittedTurnMatches
           && (["monitoring","resuming"].includes(saved.phase) || await reconnectHash(assistant.text) === saved.assistantHash);
         if (!controllerLive() || state.runId !== runId) return;
         if (window.location.href !== url || composerText(findComposer())) throw new Error("The chat or draft changed during update recovery.");
@@ -539,8 +540,9 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
           if (Date.now()-readySince >= READY_STABLE_MS) {
             await updateRecoveryMessage("UR_CONFIRM");
             if (!controllerLive() || state.runId !== runId) return;
-            if (window.location.href !== url || composerText(findComposer()) || snapshotChanged(latestMessageSnapshot("user"),user)
-              || findConnectionErrorNotice() || reconnectPageError()) throw new Error("The chat changed before automatic resume.");
+            if (window.location.href !== url || !findComposer() || composerText(findComposer()) || snapshotChanged(latestMessageSnapshot("user"),user)
+              || (!["monitoring","resuming"].includes(saved.phase) && snapshotChanged(latestMessageSnapshot("assistant"),assistant))
+              || findConnectionErrorNotice() || reconnectPageError() || hasMaximumLengthNotice()) throw new Error("The chat changed before automatic resume.");
             Object.assign(state,{running:true,paused:false,error:false,mode:"logic",logicPhase:saved.phase,
               message:saved.message,limit:saved.limit,count:saved.count,rolloverEnabled:saved.rolloverEnabled,
               waitUntil:saved.waitUntil,waitMinutes:null});
@@ -561,7 +563,12 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
             }
             return;
           }
-        } else readySince=null;
+        } else {
+          readySince=null;
+          // A background tab may get its second timer tick well after 15 seconds.
+          // Evaluate the current evidence on that tick before expiring the wait.
+          if (Date.now()-started >= 15000) break;
+        }
         await sleep(POLL_MS);
       }
       if (state.runId === runId) throw new Error("The saved run could not be verified. Resume after reviewing this chat.");
@@ -569,7 +576,8 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
       if (controllerLive() && state.runId === restoringRunId && window.location.href === url) {
         state.running=false;state.paused=true;state.logicPhase="update_paused";
         state.detail=`Automatic resume paused: ${error.message} No prompt was resent.`;
-        terminalNotice=true;updateOverlay();recordDiagnostic("update_resume_blocked");
+        terminalNotice=true;updateOverlay();recordDiagnostic("update_resume_blocked", {submissionTextMatches:submittedTurnMatches,
+          reason:typeof ThreadlampDiagnosticSchema === "undefined" ? "other" : ThreadlampDiagnosticSchema.reason(error.message)});
       }
     } finally {updateRecoveryReady=true;}
   }
@@ -3892,19 +3900,24 @@ ${LOGIC_START_PROMPT}
   async function submitMessage(...args) {
     await dispatchPolicy.ready;
     requireLegacyDispatch();
-    updateSendPending++;
-    try {
-      // Fence recovery before any composer write or Send, including queued text.
+    let fenced = false;
+    const fence = async () => {
+      fenced = true;
+      updateSendPending++;
       await blockUpdateCheckpoint();
-      return await submitMessageInternal(...args);
+    };
+    try {
+      return await submitMessageInternal(fence, ...args);
     } finally {
-      updateSendPending--;
-      void saveUpdateCheckpoint().catch(() => {});
+      if (fenced) {
+        updateSendPending--;
+        void saveUpdateCheckpoint().catch(() => {});
+      }
     }
   }
 
   async function submitMessageInternal(
-    runId,
+    fence, runId,
     text,
     typingDetail,
     beforeWrite = null,
@@ -3925,6 +3938,12 @@ ${LOGIC_START_PROMPT}
     if (state.logicPhase === "waiting_user" && !ownsInputDelivery()) {
       throw new Error("This agent is waiting for your reply. Automatic sending is blocked.");
     }
+    // A completed Logic turn can be evaluated again after reload until we
+    // claim a server event, prepare queued text, change effort or write a draft.
+    const recoverableDelay = state.mode === "logic" && includeQueuedPrompt && !requireServerEvent
+      && !heartbeatHandoff && !inputDelivery && !serverSetup && !beforeWrite
+      && ["monitoring","waiting_external"].includes(state.logicPhase);
+    if (!recoverableDelay) await fence();
     await queueStore.flush();
     // A server inbox check can finish empty. Keep the input request visible
     // until there is an actual reply to deliver.
@@ -3934,6 +3953,17 @@ ${LOGIC_START_PROMPT}
     if (!await waitForLogicResume(runId)) return false;
     await assertHeartbeatSendLocation(runId, heartbeatHandoff, "This tab left the scheduled conversation. Automatic sending stopped.");
     if (beforeWrite && !beforeWrite(composer)) return false;
+    if (recoverableDelay) {
+      const url = window.location.href, before = latestMessageSnapshot("user");
+      const assistant = latestMessageSnapshot("assistant");
+      if (!await waitBeforeSend(runId) || !await waitForLogicResume(runId)) return false;
+      await fence();
+      if (!state.running || state.runId !== runId) return false;
+      if (url !== window.location.href || snapshotChanged(latestMessageSnapshot("assistant"),assistant))
+        throw new Error("The conversation changed before the pending send.");
+      if (snapshotChanged(latestMessageSnapshot("user"),before) || composerText(findComposer())) throw new ManualComposerActivity();
+      if (findComposer() !== composer || isGenerating()) throw new Error("The composer changed before the pending send.");
+    }
     const addition = includeQueuedPrompt ? queuedPromptForLocation() : null;
     if (addition && queuedPromptInFlight) throw new Error("A queued prompt is already being prepared.");
     const userBeforeAddition = addition ? latestMessageSnapshot("user") : null;
@@ -3986,7 +4016,7 @@ ${LOGIC_START_PROMPT}
       if (requireServerEvent && !serverLease) return false;
       checkAddition("");
       // Wait before acquiring the shared effort picker or reserving a queued send.
-      if (!await waitBeforeSend(runId) || !await waitForLogicResume(runId)) return false;
+      if ((!recoverableDelay && !await waitBeforeSend(runId)) || !await waitForLogicResume(runId)) return false;
       if (!state.running || state.runId !== runId) return false;
       checkAddition("");
       if (hasMaximumLengthNotice()) { stopForMaximumLength(); return false; }
@@ -4298,11 +4328,13 @@ ${LOGIC_START_PROMPT}
       if (!(error instanceof ManualComposerActivity)) throw error;
       if (state.runId !== runId || !state.running) return null;
       manual = true;
+      state.waitUntil = null;
       state.logicPhase = "waiting_user";
       setDetail("Automatic send cancelled. Waiting for you to send your message…");
     }
     const user = await waitForUserMessage(runId, beforeUser, !manual, manual);
     if (!user || state.runId !== runId) return null;
+    state.waitUntil = null;
     state.logicPhase = "monitoring";
     setDetail(manual ? "Your message was detected. Waiting for ChatGPT's flag…" : sentDetail);
     const response = await waitForAssistantResponse(runId, beforeAssistant, manual ? user : null);
@@ -4449,7 +4481,7 @@ ${LOGIC_START_PROMPT}
         if (composerText(findComposer())) return { reason: "draft" };
 
         const remaining = deadline - Date.now();
-        if (remaining <= 0) return { reason: "timer" };
+        if (remaining <= 0) return { reason: "timer", deadline };
 
         const remainingSeconds = Math.ceil(remaining / 1000);
         if (remainingSeconds !== displayedSeconds) {
@@ -4610,11 +4642,26 @@ ${LOGIC_START_PROMPT}
               && assistant.element === assistantAtResume.element && assistant.text === assistantAtResume.text;
           };
         }
-        state.logicPhase = "monitoring";
-        setDetail("Resuming Logic Mode without sending the startup prompt…");
-        response = waitingForUserTurnResponse
-          ? await waitForAssistantResponse(runId, assistantAtResume, previousUser)
-          : await waitForCurrentAssistantResponse(runId);
+        if (!waitingForUserTurnResponse && updateResume?.phase === "waiting_user"
+          && ["continue","wait"].includes(parseLogicFlag(assistantAtResume.text))) {
+          // Typing cancelled the pending follow-up. Even if the draft has
+          // since been cleared, this earlier flag cannot authorize a new send.
+          state.logicPhase = "waiting_user";
+          setDetail("Automatic send cancelled. Waiting for you to send your message…");
+          previousUser = await waitForUserMessage(runId, previousUser, false, true);
+          if (!previousUser || state.runId !== runId) return;
+          updateResume = null;
+          updateResumeContext = null;
+          state.logicPhase = "monitoring";
+          setDetail("Your message was detected. Waiting for ChatGPT's flag…");
+          response = await waitForAssistantResponse(runId, assistantAtResume, previousUser);
+        } else {
+          state.logicPhase = "monitoring";
+          setDetail("Resuming Logic Mode without sending the startup prompt…");
+          response = waitingForUserTurnResponse
+            ? await waitForAssistantResponse(runId, assistantAtResume, previousUser)
+            : await waitForCurrentAssistantResponse(runId);
+        }
       } else {
         const assistantBeforeStart = latestMessageSnapshot("assistant");
         const userBeforeStart = latestMessageSnapshot("user");
@@ -4773,6 +4820,8 @@ ${LOGIC_START_PROMPT}
             continue;
           }
 
+          // Preserve the elapsed WAIT while Status is still in its send countdown.
+          state.waitUntil = waitResult.deadline;
           const statusSend = submitMessage(
             runId, LOGIC_STATUS_PROMPT,
             `The ${formatWaitMinutes(directive.waitMinutes)} wait ended. Sending ${LOGIC_STATUS_PROMPT}…`,

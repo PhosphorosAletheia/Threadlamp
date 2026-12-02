@@ -140,3 +140,31 @@ test("restoring a USER_INPUT wait does not repeat phone or workstation alerts",a
   await f.api.restoreAfterExtensionUpdate();await Promise.all(runs);
   assert.equal(f.sends.length,0);assert.equal(requests.some(type=>/ALERT|HA_NOTIFY/.test(type)),false);
 });
+
+test("a throttled background tab verifies again on wake before expiring recovery",async()=>{
+  for(const changed of [false,true]) {
+    const f=fixture([],{runtimeId:"test-extension"}),record=await contentRecord(f);
+    prepareRestore(f);const runs=f.api.captureHeartbeatRunsForTest();
+    f.setRequestHandler(async r=>r.type==="UR_CLAIM"?{ok:true,record}:{ok:true});
+    f.onTick(()=>{f.advanceClock(60000);if(changed)f.newUser();});
+    await f.api.restoreAfterExtensionUpdate();
+    assert.equal(runs.length,changed?0:1);
+    assert.equal(f.sends.length,0);
+  }
+});
+
+test("restoring a cancelled countdown waits for manual input even if the draft was cleared",async()=>{
+  const f=fixture(["idle"],{runtimeId:"test-extension"}),record=await contentRecord(f,"waiting_user");
+  prepareRestore(f);const runs=f.api.trackLogicRunsForTest();
+  f.setRequestHandler(async r=>r.type==="UR_CLAIM"?{ok:true,record}:{ok:true,enabled:false});
+  let typed=false;
+  f.onTick(()=>{
+    if(!typed && f.api.state.detail.startsWith("Automatic send cancelled")) {
+      assert.deepEqual(f.sends,[]);typed=true;
+      f.composer.innerText=f.composer.textContent="Manual reply";f.send.click();
+    }
+  });
+  await f.api.restoreAfterExtensionUpdate();await Promise.all(runs);
+  assert.equal(typed,true);assert.deepEqual(f.sends,["Manual reply"]);
+  assert.equal(f.api.state.count,record.count);
+});

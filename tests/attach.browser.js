@@ -105,7 +105,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         send.type="button";send.onclick=()=>{window.sentModes.push(index);window.sentTexts.push(composer.value);turn("user",composer.value);composer.value="";
           if (${landing} && window.sentModes.length===1) history.replaceState(null,"",${JSON.stringify(savedUrl)});
           const controls=${idleCycle} ? ["IDLE","IDLE"] : ["CONTINUE:MEDIUM","CONTINUE:HIGH","CONTINUE","CONTINUE","USER_INPUT"];
-          const flag=${process.argv.includes("--manual-takeover")} && window.sentModes.length===2 ? "USER_INPUT" : controls[window.sentModes.length-1];
+          const flag=${process.argv.includes("--manual-takeover") || process.argv.includes("--reload-countdown")} && window.sentModes.length===2 ? "USER_INPUT" : controls[window.sentModes.length-1];
           const reply=()=>turn("assistant","Fixture complete.\\n[[LOGIC:SUMMARY: Test step complete.]]\\n[[LOGIC:"+flag+"]]");
           if (${disableDuringCycle} && window.sentTexts.length===1) window.finishFirstTurn=reply; else setTimeout(reply,200);
         };
@@ -149,6 +149,26 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         const started=await send({type:"START_LOGIC",message:"Continue",limit:10});
         assert.equal(started.running,true,JSON.stringify(started));
       } else await ui("document.querySelector('#adaptive-run [data-action=start_logic]').click()");
+      if (process.argv.includes("--reload-countdown")) {
+        await waitFor(()=>evaluate(page,"window.sentTexts.length===1"),"startup sent",80000);
+        const before=await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.sendCountdown && s;},"follow-up countdown");
+        const queued=await send({type:"DB_EXECUTE",action:"queue_append",commandId:"during-countdown",target:{
+          instanceId:before.instanceId,url:before.url,revision:before.revision},payload:{text:"After update fixture"}});
+        assert.equal(queued.ok,true);
+        const saved=await evaluate(w.sessionId,`chrome.storage.local.get('logicUpdateCheckpoints').then(v=>v.logicUpdateCheckpoints?.[${tabId}]?.settings)`);
+        assert.equal(saved?.active,true,"countdown has a resumable checkpoint");
+        const oldWorker=w.targetId;
+        await evaluate(w.sessionId,"setTimeout(()=>chrome.runtime.reload(),50);true");
+        await waitFor(async()=>{w=await worker();return w.targetId!==oldWorker;},"reloaded worker");
+        await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.instanceId!==before.instanceId && s.running && s.sendCountdown;},"automatic resume in new controller",30000);
+        await waitFor(async()=> (await send({type:"DB_SNAPSHOT"})).logicPhase==="waiting_user","follow-up reached USER_INPUT",80000);
+        const texts=await evaluate(page,"window.sentTexts");
+        assert.equal(texts.length,2);
+        assert.match(texts[0],/Start Logic Mode/);
+        assert.match(texts[1],/After update fixture/);
+        assert.doesNotMatch(texts[1],/Start Logic Mode/);
+        console.log("Real extension reload during countdown resumed and sent exactly one queued follow-up.");return;
+      }
       if (process.argv.includes("--manual-takeover")) {
         await waitFor(()=>evaluate(page,"window.sentTexts.length===1"),"startup sent",80000);
         await waitFor(async()=> (await send({type:"DB_SNAPSHOT"})).sendCountdown,"continuation countdown");

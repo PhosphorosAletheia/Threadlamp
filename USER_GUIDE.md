@@ -329,7 +329,7 @@ From version 1.19.0, agents that were running resume automatically after an
 extension reload when Threadlamp can verify the same browser document, saved
 conversation and last submitted message. It monitors a response still running,
 or processes the completed Logic flag without resending the startup prompt.
-Follow-up settings, message counts and remaining WAIT deadlines are preserved.
+Follow-up settings, message counts and remaining WAIT deadlines are preserved. If an update lands during a Continue or Status countdown, Threadlamp can verify the saved turn and start a fresh countdown. A background tab may take longer to resume while Chrome throttles its timers.
 An agent waiting for your reply continues waiting; a sleeping agent keeps its
 heartbeat schedule. Saved queued messages stay in order.
 
