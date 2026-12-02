@@ -105,7 +105,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         send.type="button";send.onclick=()=>{window.sentModes.push(index);window.sentTexts.push(composer.value);turn("user",composer.value);composer.value="";
           if (${landing} && window.sentModes.length===1) history.replaceState(null,"",${JSON.stringify(savedUrl)});
           const controls=${idleCycle} ? ["IDLE","IDLE"] : ["CONTINUE:MEDIUM","CONTINUE:HIGH","CONTINUE","CONTINUE","USER_INPUT"];
-          const flag=controls[window.sentModes.length-1];
+          const flag=${process.argv.includes("--manual-takeover")} && window.sentModes.length===2 ? "USER_INPUT" : controls[window.sentModes.length-1];
           const reply=()=>turn("assistant","Fixture complete.\\n[[LOGIC:SUMMARY: Test step complete.]]\\n[[LOGIC:"+flag+"]]");
           if (${disableDuringCycle} && window.sentTexts.length===1) window.finishFirstTurn=reply; else setTimeout(reply,200);
         };
@@ -149,6 +149,19 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         const started=await send({type:"START_LOGIC",message:"Continue",limit:10});
         assert.equal(started.running,true,JSON.stringify(started));
       } else await ui("document.querySelector('#adaptive-run [data-action=start_logic]').click()");
+      if (process.argv.includes("--manual-takeover")) {
+        await waitFor(()=>evaluate(page,"window.sentTexts.length===1"),"startup sent",80000);
+        await waitFor(async()=> (await send({type:"DB_SNAPSHOT"})).sendCountdown,"continuation countdown");
+        await evaluate(page,"document.querySelector('textarea').focus()");
+        await call("Input.insertText",{text:"My manual reply"},page);
+        await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return !s.sendCountdown && !s.error && s.logicPhase==="waiting_user";},"typing cancelled pending send",3000);
+        assert.equal(await evaluate(page,"document.querySelector('textarea').value"),"My manual reply");
+        await evaluate(page,"document.querySelector('[data-testid=send-button]').click()");
+        await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return !s.error && s.logicPhase==="waiting_user" && s.detail.includes("Logic Mode paused");},"manual reply reached USER_INPUT");
+        assert.equal((await send({type:"DB_SNAPSHOT"})).count,0);
+        assert.deepEqual(await evaluate(page,"window.sentTexts.slice(1)"),["My manual reply"]);
+        console.log("Typing cancelled the countdown and the manual reply reached USER_INPUT.");return;
+      }
       if (idleCycle && !disableDuringCycle) {
         const detail = "document.getElementById('chatgpt-continue-loop-status').shadowRoot.querySelector('.detail').textContent";
         const left = () => evaluate(page, detail).then(text => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.1 beta 1
+
+- Typing in the chat composer cancels a pending send. During a Logic Mode follow-up, Threadlamp waits for your message and reads the next response’s Logic flag. Queued instructions stay queued.
+
 ## 1.24.0 beta 1
 
 - Chat errors now automatically capture the visible effort picker, final Logic control and page state for local repair reviews. Picker failures include the attempted step and requested effort.

@@ -165,7 +165,7 @@ Activity contains up to 300 recent local events. Dismissing an event does not an
 the underlying request. Clear history removes event history; it is not a command
 to delete all saved agent metadata, schedules, or credentials.
 
-The **Continue** and **Status** buttons beside the chat input send immediately when ChatGPT is ready. Logic Mode messages (including automatic Continue, Status, and heartbeat messages) and dashboard sends use a fresh 15–60 second delay. The chat banner shows the countdown.
+The **Continue** and **Status** buttons beside the chat input send immediately when ChatGPT is ready. Logic Mode messages (including automatic Continue, Status, and heartbeat messages) and dashboard sends use a fresh 15–60 second delay. The chat banner shows the countdown. Typing in the chat composer cancels the pending send. During an automatic Continue or Status countdown, Logic Mode waits for you to send your message, then reads the Logic flag on its reply. Any queued instructions stay queued. If you interrupt the initial startup prompt, start Logic Mode again when you are ready.
 
 ## Heartbeats
 

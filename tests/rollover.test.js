@@ -210,7 +210,10 @@ function contentHarness(timing = {}) {
       element.isConnected = true;
     }
   };
+  const events = new EventTarget();
   const document = {
+    addEventListener:events.addEventListener.bind(events),
+    removeEventListener:events.removeEventListener.bind(events),
     title: "ChatGPT",
     documentElement,
     body: {},

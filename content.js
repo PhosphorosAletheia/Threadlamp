@@ -45,7 +45,7 @@
     lifecycleTimers.forEach(id => window.clearInterval(id));
     window.removeEventListener?.("resize", updateQuickActions);
     window.removeEventListener?.("pagehide", onPageHide);
-    document.removeEventListener?.("threadlamp:detach", disposeController);
+    document.removeEventListener("threadlamp:detach", disposeController);
     try { chrome.runtime.onMessage.removeListener?.(onRuntimeMessage); } catch { /* Invalidated context. */ }
     dispatchPolicy.close();
     queueStore.close?.();
@@ -1461,24 +1461,50 @@ ${LOGIC_START_PROMPT}
     return `Sending in ${formatCountdown(pendingSendDelay.deadline - Date.now())}…`;
   }
 
-  async function waitBeforeSend(runId) {
+  class ManualComposerActivity extends Error {
+    constructor() { super("Send cancelled because you edited or sent a message in this chat."); }
+  }
+
+  async function waitBeforeSend(runId, expectedDraft = "") {
     const seconds = randomSendDelaySeconds();
     const url = window.location.href;
     const assistant = latestMessageSnapshot("assistant");
     const deadline = Date.now() + seconds * 1000;
+    const user = latestMessageSnapshot("user");
+    const baseline = {baseline:user, userId:messageSnapshotId(user)};
+    let edited = false, wake;
+    const interrupted = new Promise(resolve => { wake = resolve; });
+    const onEdit = event => {
+      const composer = findComposer();
+      if (event.isTrusted && composer && (event.target === composer || composer.contains(event.target))) {
+        edited = true;
+        wake();
+      }
+    };
     const delay = {runId, deadline};
     pendingSendDelay = delay;
     try {
       updateOverlay();
-      let remaining;
-      while ((remaining = deadline - Date.now()) > 0) {
+      document.addEventListener("beforeinput", onEdit, true);
+      document.addEventListener("input", onEdit, true);
+      document.addEventListener("compositionstart", onEdit, true);
+      while (true) {
         if (!controllerLive() || state.runId !== runId) return false;
-        await sleep(Math.min(remaining, 1000));
+        if (window.location.href !== url) throw new Error("The conversation changed during the send delay. Inspect the latest reply before continuing.");
+        const composer = findComposer();
+        if (edited || (composer && !composerDraftMatches(composer, expectedDraft))
+          || inputWaitHasReply(latestMessageSnapshot("user"), baseline)) throw new ManualComposerActivity();
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) break;
+        await Promise.race([sleep(Math.min(remaining, 1000)), interrupted]);
         if (pendingSendDelay === delay && controllerLive() && overlayHost) {
           overlayHost.shadowRoot.querySelector(".detail").textContent = sendCountdown() || state.detail;
         }
       }
     } finally {
+      document.removeEventListener("beforeinput", onEdit, true);
+      document.removeEventListener("input", onEdit, true);
+      document.removeEventListener("compositionstart", onEdit, true);
       if (pendingSendDelay === delay) {
         pendingSendDelay = null;
         updateOverlay();
@@ -1518,7 +1544,7 @@ ${LOGIC_START_PROMPT}
       guard("");
       if (!writeToComposer(composer, text)) throw new Error("ChatGPT did not accept text in the composer.");
       if (!await waitForCondition(() => buttonIsEnabled(findSendButton()), SEND_ENABLE_TIMEOUT_MS)) throw new Error("Send did not become available. The draft was preserved.");
-      if (!await waitBeforeSend(runId)) throw new Error("The pending send was cancelled.");
+      if (!await waitBeforeSend(runId, text)) throw new Error("The pending send was cancelled.");
       guard(text);
       const button = findSendButton();
       if (!buttonIsEnabled(button)) throw new Error("The ChatGPT Send button is unavailable.");
@@ -2045,6 +2071,7 @@ ${LOGIC_START_PROMPT}
       if (serverSetup === setup) serverSetup = null;
       if (state.runId !== runId) return;
       state.running = false; state.mode = "idle"; state.logicPhase = "server_setup_failed";
+      if (error instanceof ManualComposerActivity) { setDetail(error.message, false, true); return; }
       setDetail(error.message, true);
       void requestHomeAssistantError(error.message);
     }
@@ -2559,6 +2586,9 @@ ${LOGIC_START_PROMPT}
       state.homeAssistantBaselineUserElement = null;
       setDetail(`Home Assistant ${responseType} sent. Waiting for ChatGPT's flag…`);
       return { accepted: true };
+    } catch (error) {
+      if (error instanceof ManualComposerActivity) return {accepted:false, detail:error.message};
+      throw error;
     } finally {
       if (userInputDelivery === delivery) userInputDelivery = null;
     }
@@ -4062,7 +4092,7 @@ ${LOGIC_START_PROMPT}
       if (addition) queuedPromptNote = "Extra instructions sent with the last automatic message.";
       return true;
     } catch (error) {
-      if (state.runId === runId && diagnosticContentVersion && error instanceof Error) {
+      if (state.runId === runId && diagnosticContentVersion && error instanceof Error && !(error instanceof ManualComposerActivity)) {
         sendFaults.set(error, captureFault(picker, clickAttempted));
       }
       throw error;
@@ -4238,7 +4268,8 @@ ${LOGIC_START_PROMPT}
     return null;
   }
 
-  async function waitForUserMessage(runId, previousUser, allowConnectionError = false) {
+  async function waitForUserMessage(runId, previousUser, allowConnectionError = false, manual = false) {
+    const baseline = manual && {baseline:previousUser, userId:messageSnapshotId(previousUser)};
     const startedAt = Date.now();
     while (state.running && state.runId === runId) {
       await assertRunLocation(runId);
@@ -4248,7 +4279,7 @@ ${LOGIC_START_PROMPT}
       }
 
       const current = latestMessageSnapshot("user");
-      if (snapshotChanged(current, previousUser)) return current;
+      if (manual ? inputWaitHasReply(current, baseline) : snapshotChanged(current, previousUser)) return current;
       // A failed delivery may never produce a new user bubble. Give normal
       // rendering time to catch up, then let Logic Mode inspect the notice.
       if (allowConnectionError && Date.now() - startedAt >= ACTIVITY_WINDOW_MS && connectionErrorResponse()) return current;
@@ -4256,6 +4287,26 @@ ${LOGIC_START_PROMPT}
     }
 
     return null;
+  }
+
+  async function observeLogicFollowup(runId, pendingSend, beforeUser, beforeAssistant, sentDetail) {
+    let manual = false;
+    try {
+      if (!await pendingSend || state.runId !== runId) return null;
+      state.count += 1;
+    } catch (error) {
+      if (!(error instanceof ManualComposerActivity)) throw error;
+      if (state.runId !== runId || !state.running) return null;
+      manual = true;
+      state.logicPhase = "waiting_user";
+      setDetail("Automatic send cancelled. Waiting for you to send your message…");
+    }
+    const user = await waitForUserMessage(runId, beforeUser, !manual, manual);
+    if (!user || state.runId !== runId) return null;
+    state.logicPhase = "monitoring";
+    setDetail(manual ? "Your message was detected. Waiting for ChatGPT's flag…" : sentDetail);
+    const response = await waitForAssistantResponse(runId, beforeAssistant, manual ? user : null);
+    return {user, response};
   }
 
   async function waitForServerOrUserInput(runId, previousUser) {
@@ -4287,6 +4338,8 @@ ${LOGIC_START_PROMPT}
               state.userInputBrief = "";
               return latestMessageSnapshot("user");
             }
+          } catch (error) {
+            if (!(error instanceof ManualComposerActivity)) throw error;
           } finally {
             if (userInputDelivery === delivery) userInputDelivery = null;
           }
@@ -4461,6 +4514,7 @@ ${LOGIC_START_PROMPT}
       state.userInputBrief = "";
       state.rolloverEnabled = false;
       state.rolloverRequestId = null;
+      if (error instanceof ManualComposerActivity) { setDetail(error.message, false, true); return false; }
       setDetail(
         error instanceof Error
           ? `Logic Mode stopped, but its shutdown instruction failed: ${error.message}`
@@ -4719,23 +4773,17 @@ ${LOGIC_START_PROMPT}
             continue;
           }
 
-          const assistantBeforeStatusCheck = response;
-          const userBeforeStatusCheck = latestMessageSnapshot("user");
-          const sent = await submitMessage(
-            runId,
-            LOGIC_STATUS_PROMPT,
+          const statusSend = submitMessage(
+            runId, LOGIC_STATUS_PROMPT,
             `The ${formatWaitMinutes(directive.waitMinutes)} wait ended. Sending ${LOGIC_STATUS_PROMPT}…`,
             null, Infinity, null, true, false, null, null,
             automaticEffort() ? nextEffort(null,response,previousUser) : null
           );
-          if (!sent || state.runId !== runId) return;
-
-          state.count += 1;
-          previousUser = await waitForUserMessage(runId, userBeforeStatusCheck, true);
-          if (!previousUser || state.runId !== runId) return;
-          state.logicPhase = "monitoring";
-          setDetail(`Logic Mode sent ${LOGIC_STATUS_PROMPT}. Waiting for ChatGPT's flag…`);
-          response = await waitForAssistantResponse(runId, assistantBeforeStatusCheck);
+          const turn = await observeLogicFollowup(runId, statusSend, latestMessageSnapshot("user"), response,
+            `Logic Mode sent ${LOGIC_STATUS_PROMPT}. Waiting for ChatGPT's flag…`);
+          if (!turn) return;
+          previousUser = turn.user;
+          response = turn.response;
           continue;
         }
 
@@ -4837,7 +4885,7 @@ ${LOGIC_START_PROMPT}
 
         const assistantBeforeAutomaticSend = response;
         const userBeforeAutomaticSend = latestMessageSnapshot("user");
-        const sent = await submitMessage(
+        const pendingSend = submitMessage(
           runId,
           state.message,
           generatedImageFallback
@@ -4855,18 +4903,13 @@ ${LOGIC_START_PROMPT}
           } : null, true, false, null, null,
           automaticEffort() ? nextEffort(directive.effort, response, previousUser, resumeIdle) : null
         );
-        if (!sent || state.runId !== runId) return;
-
-        state.count += 1;
-        previousUser = await waitForUserMessage(runId, userBeforeAutomaticSend, true);
-        if (!previousUser || state.runId !== runId) return;
-        state.logicPhase = "monitoring";
-        setDetail(
+        const turn = await observeLogicFollowup(runId, pendingSend, userBeforeAutomaticSend, assistantBeforeAutomaticSend,
           generatedImageFallback
-            ? `Generated image follow-up sent (${state.count}/${state.limit}). Waiting for ChatGPT's flag…`
-            : `Logic Mode sent ${state.count} of ${state.limit}. Waiting for ChatGPT's flag…`
-        );
-        response = await waitForAssistantResponse(runId, assistantBeforeAutomaticSend);
+            ? `Generated image follow-up sent (${state.count + 1}/${state.limit}). Waiting for ChatGPT's flag…`
+            : `Logic Mode sent ${state.count + 1} of ${state.limit}. Waiting for ChatGPT's flag…`);
+        if (!turn) return;
+        previousUser = turn.user;
+        response = turn.response;
       }
     } catch (error) {
       if (state.runId !== runId) return;
@@ -4875,8 +4918,10 @@ ${LOGIC_START_PROMPT}
       const failureDetail = error instanceof Error
         ? error.message
         : "Logic Mode stopped unexpectedly.";
-      const fault = sendFaults.get(error) || captureFault();
-      if (reconnectAttempted) { pauseReconnect(failureDetail, fault); return; }
+      const manual = error instanceof ManualComposerActivity;
+      if (manual && startupFailureContext?.failureId) cancelLogicRolloverRequest(startupFailureContext.failureId);
+      const fault = manual ? undefined : sendFaults.get(error) || captureFault();
+      if (!manual && reconnectAttempted) { pauseReconnect(failureDetail, fault); return; }
       state.running = false;
       state.mode = "idle";
       state.logicPhase = "idle";
@@ -4887,8 +4932,9 @@ ${LOGIC_START_PROMPT}
       state.userInputBrief = "";
       state.rolloverEnabled = false;
       state.rolloverRequestId = null;
-      setDetail(failureDetail, true, false, fault);
+      setDetail(failureDetail, !manual, manual, fault);
       updateOverlay();
+      if (manual) return;
       if (!startupComplete && startupFailureContext) {
         void requestRolloverFailureAlerts(failureDetail, startupFailureContext);
       } else {
@@ -4923,6 +4969,7 @@ ${LOGIC_START_PROMPT}
       state.mode = "idle";
       state.logicPhase = "idle";
       state.waitUntil = null;
+      if (error instanceof ManualComposerActivity) { setDetail(error.message, false, true); return; }
       setDetail(error instanceof Error ? error.message : "The loop stopped unexpectedly.", true);
       updateOverlay();
       void requestHomeAssistantError(state.detail, chatTitle);

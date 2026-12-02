@@ -72,16 +72,63 @@ test("an edited draft during the delay is preserved for both delayed send paths"
       if (now >= 5000) page.composer.innerText = page.composer.textContent = "Manual edit";
     });
     if (path === "logic") {
-      await assert.rejects(page.api.submitMessage(1, "Continue", "Sending"), /draft changed/);
+      await assert.rejects(page.api.submitMessage(1, "Continue", "Sending"), /cancelled because you edited or sent/);
     } else {
       const target = page.api.dashboardSnapshot();
       const result = await page.api.executeDashboardCommand({target, action:"status", commandId:"delay-edit"});
       assert.equal(result.ok, false);
-      assert.match(result.error, /draft changed/);
+      assert.match(result.error, /cancelled because you edited or sent/);
     }
     assert.equal(page.composer.textContent, "Manual edit", path);
     assert.deepEqual(page.sends, [], path);
   }
+});
+
+test("manual input takes over a Logic countdown and the manual reply drives the next flag", async () => {
+  for (const [flag, fastSend] of [["CONTINUE", false], ["CONTINUE", true], ["WAIT:1m", false]]) {
+    const page = fixture(["idle"], {sendDelayRandom: () => 0});
+    page.assistant().textContent = `Previous reply.\n[[LOGIC:${flag}]]`;
+    page.hide();
+    page.api.queueAdditionalPrompt("Keep this queued");
+    let editAt, sentAt;
+    page.onTick(now => {
+      if (editAt === undefined && page.api.dashboardSnapshot().sendCountdown) {
+        editAt = now;
+        page.composer.innerText = page.composer.textContent = "My manual message";
+        if (fastSend) { page.send.click(); sentAt = now; }
+      } else if (editAt !== undefined && sentAt === undefined && now - editAt >= 17000) {
+        assert.equal(page.api.dashboardSnapshot().sendCountdown, "");
+        assert.equal(page.api.state.logicPhase, "waiting_user");
+        assert.equal(page.api.state.error, false);
+        assert.deepEqual(page.sends, []);
+        page.send.click();
+        sentAt = now;
+      }
+    });
+    await page.run();
+    assert.ok(sentAt !== undefined);
+    assert.deepEqual(page.sends, ["My manual message"]);
+    assert.deepEqual(page.writes, []);
+    assert.equal(page.api.state.count, 0);
+    assert.equal(page.api.state.error, false);
+    assert.equal(page.api.state.logicPhase, "idle");
+    assert.match(page.api.state.detail, /work cycle complete/i);
+    assert.equal(page.api.dashboardSnapshot().queuedPrompts.length, 1);
+  }
+});
+
+test("typing during startup cancels the unsent instructions without reporting an error", async () => {
+  const page = fixture([], {sendDelayRandom: () => 0});
+  page.hide();
+  page.onTick(() => {
+    if (page.api.dashboardSnapshot().sendCountdown) page.composer.innerText = page.composer.textContent = "Still typing";
+  });
+  await page.api.runLogicMode(1, false);
+  assert.equal(page.api.state.running, false);
+  assert.equal(page.api.state.error, false);
+  assert.equal(page.composer.textContent, "Still typing");
+  assert.deepEqual(page.sends, []);
+  assert.deepEqual(page.writes, []);
 });
 
 test("a stopped run or a changed assistant response cannot complete a delayed send", async () => {
