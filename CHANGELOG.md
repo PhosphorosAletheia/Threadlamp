@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.5 beta 1
+
+- The chat banner, popup, and dashboard show the time remaining before Threadlamp sends a message.
+
 ## 1.23.4 beta 1
 
 - Every message Threadlamp sends to ChatGPT gets a fresh random delay of 15–60 seconds.

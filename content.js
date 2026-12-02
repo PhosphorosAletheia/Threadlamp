@@ -195,6 +195,7 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
   }
 
   let overlayHost = null;
+  let pendingSendDelay = null;
   let terminalNotice = false;
   let reconnectAttempted = false;
   let reconnectPending = false;
@@ -1361,7 +1362,7 @@ ${LOGIC_START_PROMPT}
       && !inputWaitHasReply(user, serverInputWait);
     const selectedEffort = dispatchPolicy.permit?.automatic && !dispatchPolicy.held(window.location.href)
       ? pickerText(findThinkingControl(composer)).toUpperCase() : "";
-    return { ...publicStatus(), selectedEffort: ["INSTANT","MEDIUM","HIGH"].includes(selectedEffort) ? selectedEffort : "", contentVersion:controllerVersion, projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
+    return { ...publicStatus(), sendCountdown:sendCountdown(), selectedEffort: ["INSTANT","MEDIUM","HIGH"].includes(selectedEffort) ? selectedEffort : "", contentVersion:controllerVersion, projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
       revision: String(dashboardRevision), message: state.message || "Continue", limit: state.limit || 5,
       queueReady: queueStore.loaded && !queueStore.error, hasDraft: draft, generating, queuedPrompt: queuedPrompts[0]?.url === window.location.href ? queuedPrompts[0].text : "", queueNote: queuedPromptNote,
       queuedPrompts: queuedPrompts.filter(item => item.url === window.location.href).map(({id, text, held}) => ({id, text, held:!!held, preparing: queuedPromptInFlight?.id === id})),
@@ -1396,16 +1397,33 @@ ${LOGIC_START_PROMPT}
     return 15 + Math.floor(Math.random() * 46);
   }
 
-  async function waitBeforeSend(runId, announce) {
+  function sendCountdown() {
+    if (!pendingSendDelay || pendingSendDelay.runId !== state.runId || state.paused || state.error) return "";
+    return `Sending in ${formatCountdown(pendingSendDelay.deadline - Date.now())}…`;
+  }
+
+  async function waitBeforeSend(runId) {
     const seconds = randomSendDelaySeconds();
     const url = window.location.href;
     const assistant = latestMessageSnapshot("assistant");
     const deadline = Date.now() + seconds * 1000;
-    if (announce) setDetail(`Waiting ${seconds} seconds before sending…`);
-    let remaining;
-    while ((remaining = deadline - Date.now()) > 0) {
-      if (!controllerLive() || state.runId !== runId) return false;
-      await sleep(Math.min(remaining, 1000));
+    const delay = {runId, deadline};
+    pendingSendDelay = delay;
+    try {
+      updateOverlay();
+      let remaining;
+      while ((remaining = deadline - Date.now()) > 0) {
+        if (!controllerLive() || state.runId !== runId) return false;
+        await sleep(Math.min(remaining, 1000));
+        if (pendingSendDelay === delay && controllerLive() && overlayHost) {
+          overlayHost.shadowRoot.querySelector(".detail").textContent = sendCountdown() || state.detail;
+        }
+      }
+    } finally {
+      if (pendingSendDelay === delay) {
+        pendingSendDelay = null;
+        updateOverlay();
+      }
     }
     if (!controllerLive() || state.runId !== runId) return false;
     requireLegacyDispatch();
@@ -3175,7 +3193,8 @@ ${LOGIC_START_PROMPT}
   function updateOverlay() {
     if (!controllerLive()) return;
     const idleCycle = isIdleLogicCycle();
-    if (!state.running && !queuedPrompts[0] && !idleCycle && !terminalNotice) {
+    const countdown = sendCountdown();
+    if (!state.running && !queuedPrompts[0] && !idleCycle && !terminalNotice && !countdown) {
       overlayHost?.remove();
       overlayHost = null;
       return;
@@ -3189,7 +3208,8 @@ ${LOGIC_START_PROMPT}
     const label = state.mode === "setup" ? "Server setup" : state.mode === "logic" || queuedPrompts[0] ? "Logic mode" : "Continue loop";
     headline.textContent = terminalNotice ? (["recovery_paused", "update_paused"].includes(state.logicPhase) ? "Threadlamp · Paused" : "Threadlamp · Stopped") : `${label}${idleCycle ? " · Idle" : ""} · ${state.count}/${state.limit}`;
     overlayHost.shadowRoot.querySelector(".dismiss").hidden = !terminalNotice;
-    detail.textContent = state.detail;
+    if (countdown && !state.running && !idleCycle) headline.textContent = "Threadlamp";
+    detail.textContent = countdown || state.detail;
 
     pauseButton.hidden = (
       (!state.running && !idleCycle)
@@ -3821,7 +3841,7 @@ ${LOGIC_START_PROMPT}
       if (requireServerEvent && !serverLease) return false;
       checkAddition("");
       // Wait before acquiring the shared effort picker or reserving a queued send.
-      if (!await waitBeforeSend(runId, true) || !await waitForLogicResume(runId)) return false;
+      if (!await waitBeforeSend(runId) || !await waitForLogicResume(runId)) return false;
       if (!state.running || state.runId !== runId) return false;
       checkAddition("");
       if (hasMaximumLengthNotice()) { stopForMaximumLength(); return false; }
@@ -5148,7 +5168,7 @@ ${LOGIC_START_PROMPT}
     }
 
     if (request?.type === "GET_STATUS") {
-      sendResponse(publicStatus());
+      sendResponse({ ...publicStatus(), detail: sendCountdown() || state.detail });
       return;
     }
 

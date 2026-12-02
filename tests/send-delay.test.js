@@ -25,7 +25,12 @@ test("logic, quick prompts, and dashboard sends all wait before clicking", async
     const page = fixture([], {sendDelayRandom: () => { draws++; return 1 - Number.EPSILON; }});
     page.hide();
     page.api.state.running = path === "logic";
-    page.onTick(time => { now = time; });
+    const displays = [];
+    page.onTick(time => {
+      now = time;
+      const countdown = page.api.dashboardSnapshot().sendCountdown;
+      if (countdown) displays.push(page.api.getOverlayForTest()?.shadowRoot.querySelector(".detail").textContent);
+    });
     const click = page.send.click;
     page.send.click = () => {
       assert.ok(now >= 60000, path);
@@ -37,6 +42,9 @@ test("logic, quick prompts, and dashboard sends all wait before clicking", async
       const target = page.api.dashboardSnapshot();
       assert.equal((await page.api.executeDashboardCommand({target, action:"status", commandId:"delay-success"})).ok, true);
     }
+    assert.equal(displays[0], "Sending in 1:00…", path);
+    assert.ok(displays.includes("Sending in 0:01…"), path);
+    assert.equal(page.api.dashboardSnapshot().sendCountdown, "", path);
     assert.equal(draws, 1, path);
     assert.equal(page.sends.length, 1, path);
   }

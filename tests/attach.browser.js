@@ -140,6 +140,14 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         assert.equal(started.running,true,JSON.stringify(started));
       } else await ui("document.querySelector('#adaptive-run [data-action=start_logic]').click()");
       if (idleCycle && !disableDuringCycle) {
+        const detail = "document.getElementById('chatgpt-continue-loop-status').shadowRoot.querySelector('.detail').textContent";
+        const left = () => evaluate(page, detail).then(text => {
+          const match = /^Sending in (\d+):(\d{2})/.exec(text);
+          return match && Number(match[1]) * 60 + Number(match[2]);
+        });
+        const initial = await waitFor(left,"visible send countdown");
+        await waitFor(async () => { const next = await left(); return next > 0 && next < initial; }, "send countdown ticking");
+        assert.equal(await evaluate(page,"window.sentTexts.length"),0);
         const schedule=await waitFor(async()=>{
           const {schedule}=await heartbeat({type:"HB_GET"});
           return schedule?.phase==="sleeping" && schedule.nextRunAt && schedule;
