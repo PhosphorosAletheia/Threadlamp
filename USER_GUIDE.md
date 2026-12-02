@@ -436,4 +436,4 @@ prove that a remote task completed or that a message was delivered.
 
 ## Adaptive effort for the next response
 
-Choose **Start Logic Mode** in the popup or dashboard to send the adaptive instructions for this chat. Use **Reasoning** to restrict available effort levels. Threadlamp verifies the requested effort before sending the next follow-up. Other conversations keep their automatic follow-ups and heartbeats. [Setup, example and recovery](docs/ADAPTIVE_REASONING.md)
+Choose **Start Logic Mode** in the popup or dashboard to send the adaptive instructions for this chat. Use **Reasoning** to restrict available effort levels. Instant suits a known procedure, Medium suits diagnosis, and High suits conflicting evidence or an unresolved interaction. The agent can escalate directly when an approach stalls and step down when a result makes the next action routine. Threadlamp verifies the requested effort before sending the next follow-up. Other conversations keep their automatic follow-ups and heartbeats. [Setup, example and recovery](docs/ADAPTIVE_REASONING.md)

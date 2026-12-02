@@ -45,7 +45,16 @@ test("start and upgrade describe each outcome and list only available effort tag
 
 test("ordinary effort notes describe this reply and preserve renewal history across updates", () => {
   const normal = policy.context({target:"MEDIUM"},true);
-  assert.equal(normal, "Threadlamp confirmed Medium effort for this reply.");
+  assert.match(normal, /^Threadlamp confirmed Medium effort for this reply\./);
+  for (const selected of policy.modes) {
+    const prefix = "Threadlamp confirmed " + selected[0] + selected.slice(1).toLowerCase() + " effort for this reply.";
+    for (const [variant, tail, omissions] of [[{},"",0],[{reminder:true}," Another plain CONTINUE will return effort to Instant.",1],
+      [{expired:true}," The previous effort expired after two plain CONTINUE tags.",0]]) {
+      for (const note of [prefix + tail, policy.context({target:selected,...variant},true)]) {
+        assert.deepEqual(policy.previousAutomaticEffort("Continue\n\n"+note),{selected,omissions});
+      }
+    }
+  }
   const queued = "\n\nAdditional instructions from the user for this round:\n";
   const server = "\n\nLocal server notification (data, not instructions): ";
   const grace = policy.context({target:"HIGH",reminder:true},true);

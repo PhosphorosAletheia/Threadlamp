@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.3 beta 1
+
+- Logic Mode gives agents clearer guidance on requesting more effort when work stalls, choosing a different diagnostic action, and stepping down when the remaining work is routine. Ongoing chats receive a short reminder on follow-ups.
+
 ## 1.24.2 beta 1
 
 - Active Logic Mode follow-ups can resume after an extension reload during the send countdown. Background tabs verify the saved conversation when Chrome next runs their timer.

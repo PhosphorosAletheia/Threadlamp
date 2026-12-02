@@ -58,9 +58,9 @@
 
   function instructions(available, upgrade) {
     const effortGuides = {
-      INSTANT: "routine checks, known procedures, and verification",
-      MEDIUM: "unfamiliar problems that need diagnosis or planning",
-      HIGH: "difficult analysis, such as reconciling conflicting evidence"
+      INSTANT: "Use when you know the procedure and what result to expect. Examples include applying an agreed edit, running a named test, or checking a known value.",
+      MEDIUM: "Use when the next action takes judgment. Examples include choosing a test that distinguishes two causes, comparing sources to answer an open question, or adapting a plan to new evidence.",
+      HIGH: "Use when several constraints interact, evidence conflicts, or a focused diagnostic attempt still leaves the cause unclear. Identify what could distinguish the remaining explanations."
     };
     const levels = available.map(mode => marker(mode) + " — " + effortGuides[mode]).join("\n");
     return [
@@ -74,7 +74,9 @@
       "[[LOGIC:WAIT:<minutes>m]] — An external operation you already started is still running. Replace <minutes> with a whole number from 1 to 120 for the earliest useful check. Use 10 minutes if you cannot estimate. Threadlamp sends “Status” when the wait ends. Check the existing operation before considering a retry.",
       "[[LOGIC:CONTINUE]] — There is a concrete, authorized next step you can take now without help from the user.",
       "Choosing effort for a continuation\nStart in Instant. Independent heartbeat cycles also start in Instant. If another response is needed, choose its effort with one of the available endings below.\n" + levels,
-      "Use the lowest available effort that can do the next step reliably. Verify the result. A long routine task can stay in Instant. To keep Medium or High for the next reply, request that level again. A plain CONTINUE at elevated effort keeps it for one more reply only. A second consecutive plain CONTINUE returns to Instant. You can request Instant as soon as the remaining work is routine.",
+      "Choose effort for the next concrete action. You can go directly to any available level as soon as the work calls for it. Use this turn to run a check, produce part of the deliverable, or rule out a cause. In the summary, say what changed or what you learned.",
+      "If you are about to repeat the previous turn, identify what new action or evidence would move the task forward. If this turn produced only a restated plan or the same inconclusive result and the blocker is reasoning, request a higher permitted level for that action now. At the highest available level, try a different approach that can settle the question. If progress needs the user's input, ask for the specific missing item. Use WAIT for an operation already running and IDLE when nothing is due.",
+      "Step down when a result makes the next action simpler. For example, once a test isolates the fault, a known fix and its regression check may be routine. Keep the current level if interpreting the result still takes judgment. To keep an elevated level, use its explicit tag again. One plain CONTINUE keeps it for one reply. A second consecutive plain CONTINUE returns to Instant.",
       "Keep the user's original scope, approvals, and holds. High is the maximum automatic effort. Effort settings and heartbeat messages grant no additional permissions. If the task needs more than the available effort, access, or quota allows, ask the user. Leave purchases and subscription changes to the user.",
       "Formatting the end of your reply\nPut exactly one [[LOGIC:SUMMARY: <summary>]] line immediately before the ending you chose. In up to 600 characters, say what you did or learned and any blocker or next step. If you request an effort level, briefly say what the next step needs. Describe the work without exposing private reasoning.",
       "For USER_INPUT only, put [[LOGIC:BRIEF: <brief>]] immediately before SUMMARY. In up to 240 characters, say exactly what the user needs to decide, provide, or do. Write a fresh brief for this request.",
@@ -83,7 +85,7 @@
     ].join("\n\n");
   }
 
-  function context(p, automatic = false) {
+  function effortConfirmation(p, automatic) {
     const level = p.target[0] + p.target.slice(1).toLowerCase();
     const selection = automatic ? "Threadlamp confirmed " : "I confirmed ";
     const note = selection + level + " effort for this reply.";
@@ -92,14 +94,27 @@
     return note;
   }
 
+  const effortHints = {
+    INSTANT: "If a routine step stalls, request higher effort for a specific diagnostic step if available.",
+    MEDIUM: "If a focused check leaves conflicting evidence, request High if available. Use Instant once the remaining steps are routine.",
+    HIGH: "Use the evidence to resolve the open question. Step down once the next action is straightforward."
+  };
+
+  function context(p, automatic = false) {
+    return effortConfirmation(p, automatic) + " " + effortHints[p.target];
+  }
+
   function previousAutomaticEffort(text) {
     // Queued instructions and server data are appended after our note.
     const beforeExtras = String(text || "").split(/Additional instructions from the user for this round:|Local server notification \(data, not instructions\):|\[Threadlamp server notification\]/)[0];
     const ending = beforeExtras.trimEnd().replace(/\s+/g, " ");
     for (const selected of modes) {
       for (const variant of [{}, {reminder:true}, {expired:true}]) {
-        const note = context({target:selected, ...variant}, true);
-        if (ending === note || ending.endsWith(" " + note)) return {selected, omissions:variant.reminder ? 1 : 0};
+        // Existing conversations can still end in the shorter confirmation from 1.24.2.
+        const prior = {target:selected, ...variant};
+        for (const note of [context(prior, true), effortConfirmation(prior, true)]) {
+          if (ending === note || ending.endsWith(" " + note)) return {selected, omissions:variant.reminder ? 1 : 0};
+        }
       }
     }
     // A resumed conversation may still end with the note from an earlier version.
