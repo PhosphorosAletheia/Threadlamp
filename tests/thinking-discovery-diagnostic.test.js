@@ -12,6 +12,7 @@ const root = path.resolve(__dirname, "..");
 const source = fs.readFileSync(path.join(root, "diagnostics/inspect-thinking-discovery.js"), "utf8");
 const content = fs.readFileSync(path.join(root, "content.js"), "utf8");
 for (const [start, end] of [
+  ["  function sampleEffortPicker(", "  function verifiedEffort("],
   ["  function isVisible(", "  function isGenerating("],
   ["  function buttonIsEnabled(", "  async function ensureHandoffModel("],
   ["  function findComposerShell(", "  function updateQuickActions("]
@@ -114,12 +115,12 @@ assert.equal(report.pageUnchanged, false);
 assert.equal(report.delayed, null);
 console.log("thinking discovery diagnostic: selector parity, ambiguity, delayed controls, navigation and redaction passed");
 
-function observedEffort(label, value, id = "effort-menu") {
+function observedEffort(label, value, id = "effort-menu", max = "4") {
   const effortMenu=element("",{id,role:"menu"});
-  const slider=element("",{"aria-valuemin":"0","aria-valuemax":"4","aria-valuenow":value});
+  const slider=element("",{"aria-valuemin":"0","aria-valuemax":max,"aria-valuenow":value});
   effortMenu.querySelectorAll = selector => {
     if (selector === "[role='status']") return [element(label)];
-    if (selector === "[role='slider']") return [slider];
+    if (selector === "[role='slider'],input[type='range']") return [slider];
     return [];
   };
   return inspect({effortMenu}).initial.menus[0].adaptiveEffortAtDetent;
@@ -132,3 +133,9 @@ for (const [label,value,expected] of [
   ["High, 3 of 5.","1",null], ["High, 2 of 5.","2",null], ["Unknown, 5 of 5.","4",null]
 ]) assert.equal(observedEffort(label,value),expected);
 assert.equal(observedEffort("High, 3 of 5.","2","another-menu"),null);
+
+assert.equal(observedEffort("6.2 High","2","effort-menu","3"),"HIGH");
+assert.equal(observedEffort("6.2 Instant, 1 of 4.","0","effort-menu","3"),"INSTANT");
+assert.equal(observedEffort("6.2 Instant, 1 of 5.","0","effort-menu","3"),null);
+assert.equal(observedEffort("6.2 Medium","2","effort-menu","3"),null);
+assert.equal(observedEffort("6.2 High","1.9","effort-menu","3"),null);

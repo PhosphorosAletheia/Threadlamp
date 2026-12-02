@@ -77,9 +77,11 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         trigger.setAttribute("aria-label","Select ChatGPT model");trigger.setAttribute("aria-haspopup","menu");
         trigger.setAttribute("aria-expanded","false");trigger.setAttribute("aria-controls","picker");
         const qualified=${process.argv.includes("--qualified-instant")};
+        const four=${process.argv.includes("--four-position")};
         let index=qualified ? 0 : 2;
         const labels=["Instant","Medium","High","Extra High","Pro"];
-        trigger.textContent=qualified ? "6.2 Instant" : labels[index];window.sentModes=[];window.sentTexts=[];
+        const triggerLabel=()=> (qualified || four ? "6.2 " : "")+labels[index];
+        trigger.textContent=triggerLabel();window.sentModes=[];window.sentTexts=[];
         window.pickerOpens=0;
         trigger.onclick=()=>{
           window.pickerOpens++;
@@ -87,17 +89,18 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
           const native=${process.argv.includes("--native-range")};
           const slider=document.createElement(native?"input":"button");slider.type=native?"range":"button";
           if(!native) slider.setAttribute("role","slider");
-          slider.setAttribute(native?"min":"aria-valuemin","0");slider.setAttribute(native?"max":"aria-valuemax","4");
-          const label=document.createElement("div");label.setAttribute("role","status");menu.append(slider,label);form.after(menu);
+          slider.setAttribute(native?"min":"aria-valuemin","0");slider.setAttribute(native?"max":"aria-valuemax",four?"3":"4");
+          const label=document.createElement("div");label.setAttribute("role",four?"menuitem":"status");if(four)label.setAttribute("aria-label","Select model");menu.append(slider,label);form.after(menu);
           trigger.setAttribute("aria-expanded","true");trigger.textContent="Thinking effort";
-          function show(){if(native)slider.value=index;else slider.setAttribute("aria-valuenow",index);label.textContent=labels[index]+", "+(index+1)+" of 5."}
+          function show(){if(native)slider.value=index;else slider.setAttribute("aria-valuenow",index);label.textContent=four?triggerLabel():labels[index]+", "+(index+1)+" of 5."}
           show();slider.textContent="Effort";slider.oninput=()=>{if(native){index=Number(slider.value);show()}};
           slider.onkeydown=e=>{if(e.key==="ArrowRight" || e.key==="ArrowLeft"){
             e.preventDefault();index+=e.key==="ArrowRight"?1:-1;show();slider.setAttribute("aria-valuenow",index+0.15);
             setTimeout(show,120);
           }};
-          menu.onkeydown=e=>{if(e.key==="Escape"){menu.remove();trigger.setAttribute("aria-expanded","false");trigger.textContent=labels[index]}};
+          menu.onkeydown=e=>{if(e.key==="Escape"){menu.remove();trigger.setAttribute("aria-expanded","false");trigger.textContent=triggerLabel()}};
         };
+        if (${process.argv.includes("--open-picker")}) trigger.click();
         const turn=(role,text)=>{const a=document.createElement("article");a.setAttribute("data-message-author-role",role);a.setAttribute("data-message-id",crypto.randomUUID());a.textContent=text;form.before(a)};
         send.type="button";send.onclick=()=>{window.sentModes.push(index);window.sentTexts.push(composer.value);turn("user",composer.value);composer.value="";
           if (${landing} && window.sentModes.length===1) history.replaceState(null,"",${JSON.stringify(savedUrl)});

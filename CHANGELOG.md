@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.9 beta 1
+
+- Logic Mode recognizes four-position effort pickers with model-prefixed labels such as **6.2 Instant**. It verifies the level and slider position before changing effort.
+
 ## 1.23.8 beta 1
 
 - Logic Mode recognizes the closed **6.2 Instant** picker and rechecks it before sending the startup prompt.

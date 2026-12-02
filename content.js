@@ -2770,20 +2770,41 @@ ${LOGIC_START_PROMPT}
     return match ? match[1].toUpperCase() : "";
   }
 
-  function verifiedEffort(menu) {
+  function sampleEffortPicker(menu) {
     if (!menu) return null;
-    const sliders = [...menu.querySelectorAll("[role='slider'],input[type='range']")].filter(isVisible);
-    const labels = [...menu.querySelectorAll("[role='status']")].filter(isVisible);
-    if (sliders.length !== 1 || labels.length !== 1) return null;
+    const visible = selector => [...menu.querySelectorAll(selector)].filter(isVisible);
+    const sliders = visible("[role='slider'],input[type='range']");
+    if (sliders.length !== 1) return null;
     const slider = sliders[0];
     const native = slider.matches("input[type=range]");
     const min = slider.getAttribute("aria-valuemin") ?? (native ? slider.min : null);
     const max = slider.getAttribute("aria-valuemax") ?? (native ? slider.max : null);
     const value = slider.getAttribute("aria-valuenow") ?? (native ? slider.value : null);
-    if (!buttonIsEnabled(slider) || min !== "0" || max !== "4") return null;
-    if (!/^[0-2](?:\.0+)?$/.test(value)) return null;
-    const index = Number(value), mode = AdaptiveLogic.modes[index];
-    return pickerText(labels[0]) === mode.toLowerCase() + ", " + (index+1) + " of 5." ? {slider,index,mode,native} : null;
+    if (!buttonIsEnabled(slider) || min !== "0" || !["3","4"].includes(max)
+      || !/^[0-3](?:\.0+)?$/.test(value)) return null;
+    const index = Number(value);
+    const mode = ["instant", "medium", "high", "extra high"][index];
+    const statuses = visible("[role='status']");
+    if (statuses.length > 1) return null;
+    const labels = statuses.map(pickerText);
+    const valueText = slider.getAttribute("aria-valuetext");
+    if (valueText) labels.push(valueText.trim().toLowerCase());
+    if (!labels.length) {
+      const headings = visible("[role='menuitem'][aria-label='Select model']");
+      if (headings.length !== 1) return null;
+      labels.push(pickerText(headings[0]));
+    }
+    const ordinal = mode + ", " + (index + 1) + " of " + (Number(max) + 1);
+    const confirmed = labels.every(label => {
+      const effort = label.replace(/^6\.2\s*/, "").replace(/\s+/g, " ");
+      return effort === mode || effort === ordinal || effort === ordinal + ".";
+    });
+    return confirmed ? {slider, index, mode:mode.toUpperCase(), native} : null;
+  }
+
+  function verifiedEffort(menu) {
+    const sample = sampleEffortPicker(menu);
+    return sample && AdaptiveLogic.modes.includes(sample.mode) ? sample : null;
   }
 
   function automaticEffortGuard(runId, target, assistant) {
@@ -2840,15 +2861,23 @@ ${LOGIC_START_PROMPT}
       await lock();
       check(composer,draft);
       const trigger = () => findThinkingControl(composer);
-      if (!closed(trigger())) throw new Error("Could not identify a closed thinking-effort picker for this composer.");
-      // This picker names both model and effort even when its menu has no slider.
-      const initialLabel = pickerText(trigger());
-      if (target === "INSTANT" && /^6\.2\s*instant$/.test(initialLabel)) {
-        verifiedLabel = initialLabel;
-        return confirmed(composer,draft);
-      }
-      trigger().click();
       const menu = () => modelMenu(trigger());
+      const control = trigger();
+      if (closed(control)) {
+        const initialLabel = pickerText(control);
+        if (target === "INSTANT" && /^6\.2\s*instant$/.test(initialLabel)) {
+          verifiedLabel = initialLabel;
+          return confirmed(composer,draft);
+        }
+        control.click();
+      } else {
+        const openMenu = menu();
+        const owned = openMenu && (
+          (openMenu.id && control?.getAttribute("aria-controls")?.split(/\s+/).includes(openMenu.id)) ||
+          (control?.id && openMenu.getAttribute("aria-labelledby")?.split(/\s+/).includes(control.id))
+        );
+        if (!owned) throw new Error("Could not identify the thinking-effort menu for this composer.");
+      }
       const wait = async (read, message) => {
         const deadline = Date.now() + SEND_ENABLE_TIMEOUT_MS;
         do {
@@ -2859,7 +2888,7 @@ ${LOGIC_START_PROMPT}
         } while (Date.now() < deadline);
         throw new Error(message);
       };
-      let current = await wait(() => verifiedEffort(menu()), "Could not confirm Instant, Medium, or High on the five-position picker. Review the current effort.");
+      let current = await wait(() => verifiedEffort(menu()), "Could not confirm Instant, Medium, or High from the effort label and slider position. Review the current effort.");
       const index = AdaptiveLogic.modes.indexOf(target);
       while (current.index !== index) {
         const step = current.index < index ? 1 : -1, next = current.index + step;

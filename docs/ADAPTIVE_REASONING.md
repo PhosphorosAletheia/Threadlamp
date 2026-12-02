@@ -57,4 +57,4 @@ The panel shows the requested next level, the last owner-confirmed selection and
 
 You can enter a percentage from an official usage meter, its category, whether it means used or remaining, and the reset time if known. Observations older than one hour are marked stale. Without an entry the panel shows **Allowance unknown**. Choose **Provider limit reached** to hold managed work.
 
-The automatic workflow uses the visible five-position ChatGPT picker. Its confirmation describes the setting shown in that chat. [OpenAI Terms of Use](https://openai.com/policies/terms-of-use/) · [OpenAI API reasoning guide](https://developers.openai.com/api/docs/guides/reasoning/)
+The automatic workflow uses the visible four- or five-position ChatGPT picker. For an effort change, the level name must agree with the settled slider position. Its confirmation describes the setting shown in that chat. [OpenAI Terms of Use](https://openai.com/policies/terms-of-use/) · [OpenAI API reasoning guide](https://developers.openai.com/api/docs/guides/reasoning/)
