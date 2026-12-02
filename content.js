@@ -1392,6 +1392,30 @@ ${LOGIC_START_PROMPT}
     }).catch(() => { dashboardPublished = ""; });
   }
 
+  function randomSendDelaySeconds() {
+    return 15 + Math.floor(Math.random() * 46);
+  }
+
+  async function waitBeforeSend(runId, announce) {
+    const seconds = randomSendDelaySeconds();
+    const url = window.location.href;
+    const assistant = latestMessageSnapshot("assistant");
+    const deadline = Date.now() + seconds * 1000;
+    if (announce) setDetail(`Waiting ${seconds} seconds before sending…`);
+    let remaining;
+    while ((remaining = deadline - Date.now()) > 0) {
+      if (!controllerLive() || state.runId !== runId) return false;
+      await sleep(Math.min(remaining, 1000));
+    }
+    if (!controllerLive() || state.runId !== runId) return false;
+    requireLegacyDispatch();
+    const latest = latestMessageSnapshot("assistant");
+    if (window.location.href !== url || latest.element !== assistant.element || latest.text !== assistant.text) {
+      throw new Error("The conversation changed during the send delay. Inspect the latest reply before continuing.");
+    }
+    return true;
+  }
+
   async function sendDashboardText(text, replying, target) {
     await dispatchPolicy.ready;
     requireLegacyDispatch();
@@ -1417,11 +1441,14 @@ ${LOGIC_START_PROMPT}
       guard("");
       if (!writeToComposer(composer, text)) throw new Error("ChatGPT did not accept text in the composer.");
       if (!await waitForCondition(() => buttonIsEnabled(findSendButton()), SEND_ENABLE_TIMEOUT_MS)) throw new Error("Send did not become available. The draft was preserved.");
+      if (!await waitBeforeSend(runId)) throw new Error("The pending send was cancelled.");
       guard(text);
+      const button = findSendButton();
+      if (!buttonIsEnabled(button)) throw new Error("The ChatGPT Send button is unavailable.");
       attempted = true;
       requireController();
       requireLegacyDispatch();
-      findSendButton().click();
+      button.click();
       const confirmed = await waitForCondition(() => {
         const user = latestMessageSnapshot("user");
         return window.location.href === url && snapshotChanged(user, before) && user.text.trim() === text;
@@ -3378,6 +3405,7 @@ ${LOGIC_START_PROMPT}
       );
       if (!enabled) throw new Error("The ChatGPT Send button did not become available.");
 
+      if (!await waitBeforeSend(runId)) return;
       const sendButton = findSendButton();
       if (!buttonIsEnabled(sendButton)) throw new Error("The ChatGPT Send button is unavailable.");
       if (window.location.href !== url || state.runId !== runId || state.running
@@ -3792,6 +3820,12 @@ ${LOGIC_START_PROMPT}
       }
       if (requireServerEvent && !serverLease) return false;
       checkAddition("");
+      // Wait before acquiring the shared effort picker or reserving a queued send.
+      if (!await waitBeforeSend(runId, true) || !await waitForLogicResume(runId)) return false;
+      if (!state.running || state.runId !== runId) return false;
+      checkAddition("");
+      if (hasMaximumLengthNotice()) { stopForMaximumLength(); return false; }
+      if (beforeWrite && !beforeWrite(composer)) return false;
       if (sendGuard && !await sendGuard(composer, "")) return false;
       if (picker) await picker.select(composer,"");
       if (!state.running || state.runId !== runId) return false;

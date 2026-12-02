@@ -53,7 +53,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     }
     await launchFixtureBrowser();
     async function evaluate(session,expression){const r=await call("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true},session);if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
-    async function waitFor(fn,label){for(let i=0;i<150;i++){try{const r=await fn();if(r)return r;}catch{}await sleep(100);}throw Error("Timed out: "+label);}
+    async function waitFor(fn,label,timeoutMs=15000){for(let i=0;i<timeoutMs/100;i++){try{const r=await fn();if(r)return r;}catch{}await sleep(100);}throw Error("Timed out: "+label);}
     async function worker(){const t=await waitFor(async()=> (await call("Target.getTargets")).targetInfos.find(t=>t.type==="service_worker"&&t.url.endsWith("/service-worker.js")),"extension worker");const {sessionId}=await call("Target.attachToTarget",{targetId:t.targetId,flatten:true});return {sessionId,id:new URL(t.url).hostname,targetId:t.targetId};}
     let w=await worker();
     const {targetId}=await call("Target.createTarget",{url:"about:blank"});const {sessionId:page}=await call("Target.attachToTarget",{targetId,flatten:true});
@@ -133,6 +133,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
           if (${JSON.stringify(fault)}==="response") document.querySelector("[data-message-author-role=assistant]").textContent="[[LOGIC:USER_INPUT]]";
         })`);
       }
+      const startAt=Date.now();
       if (standardStart && process.argv.includes("--dashboard-start")) await ui("document.querySelector('#run-form [data-action=start_logic]').click()");
       else if (standardStart) {
         const started=await send({type:"START_LOGIC",message:"Continue",limit:10});
@@ -142,7 +143,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         const schedule=await waitFor(async()=>{
           const {schedule}=await heartbeat({type:"HB_GET"});
           return schedule?.phase==="sleeping" && schedule.nextRunAt && schedule;
-        },"heartbeat scheduled by first IDLE");
+        },"heartbeat scheduled by first IDLE",80000);
+        assert.ok(Date.now()-startAt>=15000,"startup observed the minimum send delay");
         assert.equal(schedule.intervalMinutes,landing ? 60 : 17);
         const remaining=schedule.nextRunAt-Date.now();
         assert.ok(remaining > (schedule.intervalMinutes-1)*60000 && remaining <= schedule.intervalMinutes*60000);
@@ -154,7 +156,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         console.log("First IDLE started the "+schedule.intervalMinutes+"-minute heartbeat countdown with one startup send.");return;
       }
       if (disableDuringCycle) {
-        await waitFor(()=>evaluate(page,"!!window.finishFirstTurn"),"startup sent");
+        await waitFor(()=>evaluate(page,"!!window.finishFirstTurn"),"startup sent",80000);
         assert.equal((await heartbeat({type:"HB_CONTROL",action:"disable"})).ok,true);
         await evaluate(page,"window.finishFirstTurn()");
         const parked=()=>waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.capabilities.next_cycle && s;},"parked on IDLE");
@@ -164,7 +166,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         assert.equal(await evaluate(page,"window.sentTexts.length"),1,"first IDLE waits without sending");
         assert.match(await evaluate(page,"window.sentTexts[0]"),/Start Logic Mode/);
         await evaluate(page,"document.getElementById('chatgpt-continue-loop-status').shadowRoot.querySelector('.pause').click()");
-        await waitFor(()=>evaluate(page,"window.sentTexts.length===2"),"one requested follow-up");
+        await waitFor(()=>evaluate(page,"window.sentTexts.length===2"),"one requested follow-up",80000);
         assert.equal((await parked()).count,1);
         const next=await evaluate(page,"window.sentTexts[1]");
         assert.match(next,/^Continue\s/);assert.doesNotMatch(next,/Start Logic Mode/);
@@ -173,7 +175,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         console.log("First IDLE parked. Start next cycle sent one follow-up. Second IDLE parked.");return;
       }
       if (fault) {
-        const status=await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.error && s;}, "picker held "+fault);
+        const status=await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.error && s;}, "picker held "+fault,80000);
         assert.match(status.detail,fault==="unconfirmed" ? /did not confirm/ : /response.*changed/);
         assert.deepEqual(await evaluate(page,"window.sentModes"),[]);
         assert.equal(await evaluate(page,"document.querySelector('textarea').value"),"");
@@ -181,7 +183,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         console.log("Automatic send held on "+fault+" before writing a draft.");return;
       }
       for(let n=1;n<=5;n++) {
-        try {await waitFor(()=>evaluate(page,"window.sentModes.length>="+n),"automatic turn "+n);}
+        try {await waitFor(()=>evaluate(page,"window.sentModes.length>="+n),"automatic turn "+n,80000);}
         catch(e) {throw Error(e.message+" "+JSON.stringify(await send({type:"DB_SNAPSHOT"}))+" "+await ui("document.querySelector('#adaptive-feedback').textContent"));}
       }
       const startup=await evaluate(page,"window.sentTexts[0]");
@@ -238,7 +240,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
           document.body.append(menu); menu.onkeydown=e=>{if(e.key==="Escape"){menu.remove();trigger.setAttribute("aria-expanded","false")}};};
       })()`);
       await waitFor(async()=> (await otherSend({type:"START_LOGIC",message:"Continue",limit:1})).running,"other chat starts ordinary Logic Mode");
-      await waitFor(()=>evaluate(otherPage,"window.fixtureSends===1"),"other chat submits its automatic message");
+      await waitFor(()=>evaluate(otherPage,"window.fixtureSends===1"),"other chat submits its automatic message",80000);
       await call("Target.closeTarget",{targetId:otherTab.targetId});
       await click("refresh");
       await waitFor(()=>ui("document.getElementById('adaptive-overview').textContent.includes('Automatic 1')"),"independent chat enrollment reflected");

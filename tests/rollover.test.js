@@ -19,7 +19,7 @@ function exposeContentFunctions(source) {
   assert.notEqual(index, -1, "content script wrapper was not found");
   return `${source.slice(0, index)}
     Object.assign(globalThis.__test, {
-      state,
+      state, waitBeforeSend,
       recordDiagnostic,
       diagnosticSnapshot,
       dashboardSnapshot,
@@ -275,6 +275,7 @@ function contentHarness(timing = {}) {
   };
   const context = {
     __test: {},
+    Math: Object.assign(Object.create(Math), {random: timing.sendDelayRandom || Math.random}),
     ThreadlampDiagnosticSchema: timing.diagnosticSchema,
     console: { ...console, warn: (...args) => warnings.push(args) },
     URL,
@@ -325,7 +326,10 @@ function contentHarness(timing = {}) {
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(root, "server-link.js"), "utf8"), context, { filename: "server-link.js" });
   // Exercise transitions explicitly, without the startup claim racing the fixtures.
-  const source = exposeContentFunctions(fs.readFileSync(path.join(root, "content.js"), "utf8"))
+  // Other fixtures exercise dispatch without advancing the clock by a random interval.
+  const content = fs.readFileSync(path.join(root, "content.js"), "utf8");
+  const source = exposeContentFunctions(timing.sendDelayRandom ? content
+    : content.replace("const seconds = randomSendDelaySeconds();", "const seconds = 0;"))
     .replace(/  void queueStore.ready.then\([^\n]+\).then\(\(\) => \{[\s\S]*?\n  \}\).catch\(\(\) => \{\}\);/, "");
   vm.runInContext(source.replace("const restored = await queueStore.handoff(pending.requestId, destinationUrl);", "const restored = {items: additionalPrompts};"), context, { filename: "content.js" });
 

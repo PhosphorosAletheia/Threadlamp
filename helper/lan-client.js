@@ -4,7 +4,7 @@
   "use strict";
   async function sendMessage(request) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 40000);
+    const timer = setTimeout(() => controller.abort(), 40000 + LanProtocol.sendDelayAllowance(request));
     try {
       const response = await fetch("/rpc", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"},
         body:JSON.stringify(request), signal:controller.signal});

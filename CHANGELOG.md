@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.4 beta 1
+
+- Every message Threadlamp sends to ChatGPT gets a fresh random delay of 15–60 seconds.
+
 ## 1.23.3 beta 1
 
 - Start Logic Mode once to start the heartbeat countdown at the first IDLE. It uses the saved schedule or an hourly default.

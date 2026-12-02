@@ -16,7 +16,10 @@
   }
   const proofText = (role, client, server) => JSON.stringify(["threadlamp-bridge-v2", role, client, server]);
   const validNonce = value => typeof value === "string" && /^[0-9a-f-]{36}$/.test(value);
-  const api = {allowed, proofText, validNonce, requestLimit: 128 * 1024, responseLimit: 16 * 1024 * 1024, protocol: 2};
+  function sendDelayAllowance(request) {
+    return request.type === "DB_COMMAND" && ["reply", "approve", "continue", "status"].includes(request.action) ? 60000 : 0;
+  }
+  const api = {sendDelayAllowance, allowed, proofText, validNonce, requestLimit: 128 * 1024, responseLimit: 16 * 1024 * 1024, protocol: 2};
   if (typeof module !== "undefined") module.exports = api;
   else globalThis.LanProtocol = api;
 })();

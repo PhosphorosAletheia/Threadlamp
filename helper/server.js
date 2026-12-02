@@ -19,6 +19,7 @@ const assets = new Map([
   ["/app.webmanifest", ["helper/app.webmanifest", "application/manifest+json"]],
   ["/install.js", ["helper/install.js", "text/javascript"]], ["/install.css", ["helper/install.css", "text/css"]],
   ["/app-192.png", ["assets/icon-192.png", "image/png"]], ["/app-512.png", ["assets/icon-512.png", "image/png"]],
+  ["/lan-protocol.js", ["lan-protocol.js", "text/javascript"]],
   ["/lan-client.js", ["helper/lan-client.js", "text/javascript"]],
   ["/login.js", ["helper/login.js", "text/javascript"]], ["/login.css", ["helper/login.css", "text/css"]]
 ]);
@@ -86,7 +87,7 @@ function createHelper(config, tls, {rpcTimeout = 35000, authTimeout = 5000, diag
       const timer = setTimeout(() => {
         pending.delete(id);
         resolve({ok:false,uncertain:true,error:"Browser acknowledgement timed out. Inspect the agent before retrying; this request will not be replayed."});
-      }, rpcTimeout);
+      }, rpcTimeout + protocol.sendDelayAllowance(request));
       pending.set(id, {resolve,timer,connection});
       try { connection.send(JSON.stringify({type:"request",id,request})); }
       catch { clearTimeout(timer); pending.delete(id); resolve({ok:false,uncertain:true,error:"Bridge delivery is uncertain. Inspect the agent before retrying."}); }
@@ -151,7 +152,7 @@ function createHelper(config, tls, {rpcTimeout = 35000, authTimeout = 5000, diag
       }
       if (url.pathname === "/") {
         const html = fs.readFileSync(path.join(root,"dashboard.html"),"utf8")
-          .replace('<script src="heartbeat.js">', '<script src="/lan-client.js"></script><script src="heartbeat.js">');
+          .replace('<script src="heartbeat.js">', '<script src="/lan-protocol.js"></script><script src="/lan-client.js"></script><script src="heartbeat.js">');
         res.writeHead(200, {...headers,"Content-Type":"text/html; charset=utf-8"}); return res.end(installableHtml(html));
       }
       const asset = assets.get(url.pathname);

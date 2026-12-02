@@ -316,7 +316,8 @@ function mock() {
       assert(actions.length === actionCount, "Rewrite and Undo never send or queue messages");
       for (const [props,css] of [[{running:true,paused:false,error:false,logicPhase:"monitoring"},"running"],
         [{paused:true},"paused"],[{paused:false,logicPhase:"waiting_user"},"waiting"],
-        [{error:true},"error"],[{error:false,running:false,logicPhase:"idle"},"stopped"]]) {
+        [{error:true},"error"],[{error:false,running:false,mode:"logic",logicPhase:"idle"},"sleeping"],
+        [{mode:"idle"},"stopped"]]) {
         Object.assign(agents[0],props);click("#refresh");await wait();
         assert(document.querySelector('.agent-select[data-agent-key^="17:"] .status-dot').classList.contains(css), "State dot: "+css);
       }

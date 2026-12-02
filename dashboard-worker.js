@@ -176,7 +176,7 @@
       attempted = true;
       if (pageActions.has(action)) {
         result = await send(target.tabId, { type: "DB_EXECUTE", target, action,
-          payload: action === "approve" ? { text: publicSettings().approvalMessage } : payload, commandId }, 25000);
+          payload: action === "approve" ? { text: publicSettings().approvalMessage } : payload, commandId }, 25000 + LanProtocol.sendDelayAllowance(request));
       } else if (["heartbeat_save", "heartbeat_run", "heartbeat_pause", "heartbeat_resume", "heartbeat_disable"].includes(action)) {
         result = await HeartbeatScheduler.dashboard({ type: action === "heartbeat_save" ? "HB_SAVE" : "HB_CONTROL",
           tabId: target.tabId, target, action: action.slice(10), configuration: payload.configuration }, sender);

@@ -165,6 +165,8 @@ Activity contains up to 300 recent local events. Dismissing an event does not an
 the underlying request. Clear history removes event history; it is not a command
 to delete all saved agent metadata, schedules, or credentials.
 
+Threadlamp waits a randomly selected 15–60 seconds before each message it sends to ChatGPT, including quick prompts, dashboard replies, and heartbeat messages. Typing and pressing Send yourself still works immediately.
+
 ## Heartbeats
 
 Choose an interval or specific times/days, timezone, heartbeat prompt and cycle
