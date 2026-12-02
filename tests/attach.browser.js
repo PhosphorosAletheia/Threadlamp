@@ -264,6 +264,17 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       assert.equal(await evaluate(page,"window.sentTexts.filter(t=>t.includes('Check fixture once')).length"),standardStart?0:1);
       await waitFor(async()=> (await send({type:"DB_SNAPSHOT"})).logicPhase==="waiting_user","human input hold");
       await sleep(1600);assert.equal(await evaluate(page,"window.sentModes.length"),5);
+      const tracked=await evaluate(w.sessionId,"AdaptiveWorker.read().then(db=>db.sessions.find(s=>s.automatic))");
+      assert.deepEqual(tracked.automaticSends,{INSTANT:2,MEDIUM:1,HIGH:2});
+      assert.equal(tracked.lastAutomaticSend.level,"INSTANT");
+      assert.equal(tracked.elevated,3);assert.equal(tracked.streak,0);
+      assert.deepEqual(tracked.history.filter(h=>h.event==="automatic send").map(h=>h.mode),["INSTANT","MEDIUM","HIGH","HIGH","INSTANT"]);
+      await evaluate(page,"const pickerButton=document.querySelector('[aria-controls=picker]');pickerButton.disabled=true;pickerButton.textContent='6.2 Medium'");
+      await ui("document.getElementById('refresh').click()");
+      await waitFor(()=>ui("document.getElementById('adaptive-state').textContent.includes('Current picker: MEDIUM')"),"live reasoning level");
+      assert.match(await ui("document.getElementById('adaptive-state').textContent"),/Last automatic send: INSTANT/);
+      assert.match(await ui("document.getElementById('adaptive-overview').textContent"),/MEDIUM 1/);
+      assert.match(await ui("document.getElementById('agents').textContent"),/medium effort/);
       console.log("Automatic Logic Mode selected and sent Instant, Medium, High, grace High, expired Instant and held USER_INPUT.");return;
     }
     if (process.argv.includes("--adaptive")) {

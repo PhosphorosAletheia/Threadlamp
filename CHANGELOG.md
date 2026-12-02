@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.4 beta 1
+
+- The agent list shows the visible reasoning level. The Reasoning panel includes automatic agents in its overview and records the verified effort for each observed automatic send.
+
 ## 1.24.3 beta 1
 
 - Logic Mode gives agents clearer guidance on requesting more effort when work stalls, choosing a different diagnostic action, and stepping down when the remaining work is routine. Ongoing chats receive a short reminder on follow-ups.

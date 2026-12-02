@@ -55,7 +55,9 @@ For rollback, suspend managed work, pause the schedules and reconcile any outsta
 
 ## Status and usage
 
-The panel shows the requested next level, the last owner-confirmed selection and its observation time. Backend effort is unknown. Elevated streak and total count owner-acknowledged messages prepared for Medium or High. The selection timestamp includes idle time. Counters and history describe local activity. They do not measure cost or tokens.
+An automatic agent’s card shows the current picker level when readable. In **Reasoning**, the overview counts an automatic session as Unknown when its picker is unavailable. The detail view keeps the last automatic send’s verified level and time, a count for each level, and recent send history. Medium and High both count toward the elevated streak. An Instant send resets it. Counts start with sends observed in 1.24.4 and carry over during an automatic same-project handoff.
+
+For owner-assisted sessions the panel shows the requested next level, the last owner-confirmed selection and its observation time. Backend effort is unknown. Elevated streak and total count owner-acknowledged messages prepared for Medium or High. The selection timestamp includes idle time. Counters and history describe local activity. They do not measure cost or tokens.
 
 You can enter a percentage from an official usage meter, its category, whether it means used or remaining, and the reset time if known. Observations older than one hour are marked stale. Without an entry the panel shows **Allowance unknown**. Choose **Provider limit reached** to hold managed work.
 

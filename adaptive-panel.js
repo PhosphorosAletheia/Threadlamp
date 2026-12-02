@@ -14,7 +14,7 @@
     if (entries.some(([v])=>v===before)) select.value=before;
   }
   function local() {return !globalThis.LanDashboardAPI;}
-  function render(next, selected) {
+  function render(next, selected, agents=[]) {
     db=next;agent=selected;
     const key=agent && JSON.stringify([agent.tabId,agent.instanceId,agent.url]);
     if (signature!==key) {
@@ -31,11 +31,22 @@
       (s.tabId===agent.tabId || /\/c\//.test(agent.url) && !agent.url.includes("local-chatgpt")));
     const state=session, automatic=state?.automatic === true, now=Date.now();
     const policyHold = ["paused","provider_limit"].includes(db.resource);
-    const counts=Object.fromEntries(["INSTANT","MEDIUM","HIGH","UNKNOWN"].map(m=>[m,db.sessions.filter(s=>!s.automatic && s.selected===m).length]));
+    const levels=db.sessions.filter(s=>!["transferred","stopped"].includes(s.phase)).map(s=>{
+      if (!s.automatic) return s.selected;
+      const picker=agents.find(a=>a.online && a.adaptiveKey===s.key && a.tabId===s.tabId)?.selectedEffort;
+      return ["EXTRA HIGH","PRO"].includes(picker) ? "ABOVE_CEILING" : picker || "UNKNOWN";
+    });
+    const counts=Object.fromEntries(["INSTANT","MEDIUM","HIGH","UNKNOWN","ABOVE_CEILING"].map(m=>[m,levels.filter(level=>level===m).length]));
+    if (!counts.ABOVE_CEILING) delete counts.ABOVE_CEILING;
     $("adaptive-overview").textContent=(policyHold ? "Profile hold ("+db.resource+"). " : db.enabled ? "" : "Dashboard enrollment off. ") + Object.entries(counts).map(([m,n])=>m+" "+n).join(" · ") + " · Pending "+db.sessions.filter(s=>s.pending).length+
       " · Automatic "+db.sessions.filter(s=>s.automatic).length+" · Assisted holds "+db.sessions.filter(s=>!s.automatic && (s.paused || ["input","uncertain","protocol","stopped"].includes(s.phase) || s.selected==="ABOVE_CEILING" || !db.enabled || ["paused","provider_limit"].includes(db.resource))).length+
-      " · Elevated for 3+ turns "+db.sessions.filter(s=>s.streak>=3).length;
-    $("adaptive-state").textContent= automatic ? "Automatic reasoning is enabled for this conversation. " + (agent.selectedEffort ? "Picker: "+agent.selectedEffort+". " : "") + (agent.detail || "Ready for Logic Mode.") : state ? [
+      " · Elevated for 3+ turns "+db.sessions.filter(s=>!["transferred","stopped"].includes(s.phase) && s.streak>=3).length;
+    $("adaptive-state").textContent= automatic ? [
+      "Current picker: "+(agent.online && agent.tabId===state.tabId && agent.selectedEffort || "unavailable"),
+      state.lastAutomaticSend ? "Last automatic send: "+state.lastAutomaticSend.level+" at "+stamp(state.lastAutomaticSend.at) : "No automatic send recorded yet.",
+      ["INSTANT","MEDIUM","HIGH"].map(level=>level+" "+(state.automaticSends?.[level] || 0)).join(" · ")+" recorded sends",
+      "Consecutive elevated sends: "+state.streak
+    ].join("\n") : state ? [
       state.paused ? "Paused by owner" : phaseText[state.phase], "Baseline Instant. Selected "+state.selected+
         (state.observedAt ? " (owner confirmed "+stamp(state.observedAt)+")" : "")+". Backend effort unknown.",
       "Requested "+(state.pending?.target || "none")+" · Omitted renewals "+state.omissions+" · Elevated streak "+state.streak+" · Total elevated "+state.elevated,

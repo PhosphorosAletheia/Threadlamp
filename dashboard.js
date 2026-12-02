@@ -83,7 +83,7 @@
     $("agent-list-count").textContent = agents.filter(matches).length;
     for (const button of document.querySelectorAll("[data-filter]")) button.setAttribute("aria-pressed", String(button.dataset.filter === $("filter").value));
     const fingerprint = JSON.stringify([selectedKey, busy, $("search").value, $("filter").value, $("hide-unavailable").checked,
-      agents.map(a => [key(a), a.title, a.chatTitle, a.detail, a.online, a.mode, a.logicPhase, a.error, a.paused, a.running, a.count, a.limit, a.summary])]);
+      agents.map(a => [key(a), a.title, a.chatTitle, a.detail, a.online, a.mode, a.logicPhase, a.error, a.paused, a.running, a.count, a.limit, a.selectedEffort, a.summary])]);
     if (cardsFingerprint === fingerprint) return;
     cardsFingerprint = fingerprint;
     const focusedKey = document.activeElement?.closest(".agent-select")?.dataset.agentKey;
@@ -102,6 +102,7 @@
       if (agent.summary?.last?.text) choose.append(el("p", agent.summary.last.text, "summary-preview"));
       const bottom = el("div", undefined, "card-bottom");
       bottom.append(el("span", phase(agent), badge(agent)), el("span", agent.online ? `${agent.count || 0} / ${agent.limit || 0}` : "Unavailable"));
+      if (agent.online && agent.selectedEffort) bottom.append(el("span", agent.selectedEffort.toLowerCase()+" effort"));
       choose.append(bottom); choose.addEventListener("click", () => selectAgent(agent)); card.append(choose);
       return card;
     });
@@ -151,7 +152,7 @@
   }
   function renderDetail() {
     const agent = selected();
-    globalThis.AdaptivePanel?.render(adaptive,agent);
+    globalThis.AdaptivePanel?.render(adaptive,agent,agents);
     $("empty").hidden = Boolean(agent); $("detail").hidden = !agent;
     if (!agent) return;
     $("agent-title").textContent = agent.title;

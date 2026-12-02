@@ -75,9 +75,10 @@ function fixture() {
   class Clock extends Date {static now(){return now;}}
   const target={tabId:42,url:address("one"),instanceId:"doc",revision:"1"};
   const snap={limit:10,message:"Do the next authorized step",queueReady:true,logicPhase:"idle",contentVersion:"1.22.0"};
-  let context;
+  let context, listeners;
   function restart() {
-    context=vm.createContext({crypto:webcrypto,URL,Date:Clock,chrome:{alarms:{clear:async()=>{},create:async()=>{},onAlarm:{addListener(){}}},tabs:{query:async()=>[]},storage:{local},runtime:{onStartup:{addListener(){}},onInstalled:{addListener(){}},getManifest:()=>({version:"1.22.0"}),onMessage:{addListener(){}}}}});
+    listeners=[];
+    context=vm.createContext({crypto:webcrypto,URL,Date:Clock,initializationPromise:Promise.resolve(),isChatGptUrl:url=>new URL(url).origin==="https://chatgpt.com",isTrustedChatSender:async sender=>sender.url===target.url,chrome:{alarms:{clear:async()=>{},create:async()=>{},onAlarm:{addListener(){}}},tabs:{query:async()=>[],get:async id=>({id,url:target.url})},storage:{local},runtime:{onStartup:{addListener(){}},onInstalled:{addListener(){}},getManifest:()=>({version:"1.22.0"}),onMessage:{addListener:fn=>listeners.push(fn)}}}});
     for(const f of ["heartbeat.js","heartbeat-worker.js","queue-worker.js","adaptive.js","adaptive-worker.js"]) vm.runInContext(source(f),context,{filename:f});
   }
   restart();
@@ -89,9 +90,31 @@ function fixture() {
   const current=async()=>(await read()).sessions.find(s=>s.key===key());
   const output=text=>act("output",{text});
   const submit=async(mode)=>{const r=await act("prepare",{observed:mode});await act("delivered");return r.prepared;};
-  return {permission:(url=target.url,tabId=target.tabId)=>context.AdaptiveWorker.permission(url,tabId),
+  function report(receipt,level,tabId=target.tabId) {
+    const request={type:"AD_EFFORT_SENT",receipt,level,url:target.url};
+    const sender={frameId:0,url:target.url,tab:{url:target.url,id:tabId}};
+    return new Promise((resolve,reject)=>{
+      if (!listeners.some(fn=>fn(request,sender,resolve)===true)) reject(Error("Missing listener"));
+    });
+  }
+  return {report,permission:(url=target.url,tabId=target.tabId)=>context.AdaptiveWorker.permission(url,tabId),
     transfer:(rollover,tab)=>context.AdaptiveWorker.transferAutomatic(rollover,tab),diagnostics:()=>context.AdaptiveWorker.diagnostics(),scheduled:(schedule,slot)=>context.AdaptiveWorker.scheduled(schedule,slot),backup:()=>context.AdaptiveWorker.backup(),act,read,key,snap,target,restart,settings,current,output,submit,store:()=>store,advance:ms=>now+=ms,fail:b=>failWrite=b};
 }
+test("automatic observations are scoped to the owner and retrying a receipt after restart counts it once",async()=>{
+  const f=fixture();await f.settings();await f.act("automatic");
+  const receipt=webcrypto.randomUUID(), revision=(await f.read()).revision;
+  assert.equal((await f.report(receipt,"HIGH",99)).ok,false);
+  assert.equal((await f.report(receipt,"PRO")).ok,false);
+  f.fail(true); assert.equal((await f.report(receipt,"HIGH")).ok,false); f.fail(false);
+  assert.equal((await f.current()).automaticSends,undefined);
+  assert.equal((await f.report(receipt,"HIGH")).ok,true);
+  f.restart();
+  assert.equal((await f.report(receipt,"HIGH")).ok,true);
+  const session=await f.current();
+  assert.equal(session.lastAutomaticSend.level,"HIGH");assert.equal(session.automaticSends.HIGH,1);
+  assert.equal(session.elevated,1);assert.equal(session.count,0);
+  assert.equal((await f.read()).revision,revision);
+});
 test("startup, explicit renewal, grace, expiry and counters survive worker restarts",async()=>{
   const f=fixture(); await f.settings();await f.act("start");
   await assert.rejects(f.act("prepare",{observed:"HIGH"}),/exact/);

@@ -14,6 +14,8 @@
       db.sessions && typeof db.sessions === "object" && !Array.isArray(db.sessions), "Adaptive storage needs recovery. All adaptive actions are held.");
     for (const [key,s] of Object.entries(db.sessions)) {
       check(s?.key === key && phases.includes(s.phase) && [...modes,"UNKNOWN","ABOVE_CEILING"].includes(s.selected)
+        && (s.automaticSends === undefined || modes.every(mode=>Number.isSafeInteger(s.automaticSends?.[mode]) && s.automaticSends[mode]>=0))
+        && (s.lastAutomaticSend === undefined || modes.includes(s.lastAutomaticSend?.level) && Number.isSafeInteger(s.lastAutomaticSend.at) && s.lastAutomaticSend.at>0)
         && (s.standardStart === undefined || typeof s.standardStart === "boolean")
         && (s.automatic === true ? s.phase==="automatic" && !s.paused && s.pending===null : s.phase!=="automatic")
         && [s.count,s.omissions,s.streak,s.elevated,s.limit].every(n => Number.isSafeInteger(n) && n >= 0)
@@ -191,10 +193,32 @@
     } while (policyCommit || revision!==policyRevision);
     return chatPolicy(db,url,tabId);
   }
+  async function recordAutomaticSend(request,sender) {
+    check(modes.includes(request.level) && typeof request.receipt==="string" &&
+      /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(request.receipt), "Invalid reasoning observation.");
+    return AdaptiveQueue.serial(async () => {
+      const tab=await AdaptiveQueue.verifyPage(request,sender);
+      const db=await read(), s=db.sessions[AdaptiveQueue.identity(tab.url,tab.id).key];
+      check(s?.automatic && s.tabId===tab.id,"Reasoning observation belongs to another conversation.");
+      if (s.history.some(entry=>entry.receipt===request.receipt)) return {ok:true};
+      const now=Date.now(), level=request.level;
+      const counts=s.automaticSends ||= {INSTANT:0,MEDIUM:0,HIGH:0};
+      counts[level]++;
+      if (modes.includes(s.selected) && level!==s.selected) s.totals.transitions++;
+      noteSelection(s,level,now);
+      if (level!=="INSTANT") { s.streak++; s.elevated++; }
+      s.lastAutomaticSend={level,at:now};
+      record(s,"automatic send",now);
+      s.history.at(-1).receipt=request.receipt;
+      await chrome.storage.local.set({[KEY]:validate(db)});
+      return {ok:true};
+    });
+  }
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
-    if(!["AD_POLICY","AD_START_LOGIC"].includes(request?.type)) return false;
+    if(!["AD_POLICY","AD_START_LOGIC","AD_EFFORT_SENT"].includes(request?.type)) return false;
     (async()=>{
       await initializationPromise;
+      if (request.type==="AD_EFFORT_SENT") return recordAutomaticSend(request,sender);
       if (!await isTrustedChatSender(sender) || sender.frameId!==0) throw Error("Untrusted page.");
       const tab=await chrome.tabs.get(sender.tab.id);
       check(new URL(tab.url).pathname===new URL(request.url).pathname && new URL(tab.url).origin===new URL(request.url).origin,"Page changed.");

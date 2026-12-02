@@ -165,7 +165,7 @@
       throw new Error("Unknown queue request.");
     });
   }
-  globalThis.AdaptiveQueue = {serial, identity, validateItems:items, key:KEY};
+  globalThis.AdaptiveQueue = {serial, identity, verifyPage, validateItems:items, key:KEY};
   chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (!String(request?.type || "").startsWith("Q_")) return false;
     handle(request, sender).then(respond, error => respond({ok:false, error:error.message || "Could not save the queue. No message was sent.",

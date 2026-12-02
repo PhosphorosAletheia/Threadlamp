@@ -64,10 +64,10 @@
       && element.getAttribute("aria-haspopup") === "menu";
   }
 
-  function findThinkingControl(composer) {
+  function findThinkingControl(composer, eligible=buttonIsEnabled) {
     const scope = composer?.closest("form") || (composer && findComposerShell(composer));
     const candidates = [...(scope?.querySelectorAll("button, [role='button']") || [])]
-      .filter(element => buttonIsEnabled(element) && isModelTrigger(element));
+      .filter(element => isModelTrigger(element) && eligible(element));
     return candidates.length === 1 ? candidates[0] : null;
   }
 

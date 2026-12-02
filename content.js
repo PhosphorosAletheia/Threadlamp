@@ -1427,9 +1427,10 @@ ${LOGIC_START_PROMPT}
     const waiting = state.running && state.mode === "logic" && state.logicPhase === "waiting_user"
       && !state.paused && !state.error && serverInputWait?.runId === state.runId
       && !inputWaitHasReply(user, serverInputWait);
-    const selectedEffort = dispatchPolicy.permit?.automatic && !dispatchPolicy.held(window.location.href)
-      ? adaptivePickerEffort(findThinkingControl(composer)) : "";
-    return { ...publicStatus(), sendCountdown:sendCountdown(), selectedEffort: ["INSTANT","MEDIUM","HIGH"].includes(selectedEffort) ? selectedEffort : "", contentVersion:controllerVersion, projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
+    const control = findThinkingControl(composer,isVisible);
+    const selectedEffort = control?.getAttribute("aria-expanded")==="true"
+      ? sampleEffortPicker(modelMenu(control))?.mode || "" : pickerEffortLabel(control);
+    return { ...publicStatus(), sendCountdown:sendCountdown(), selectedEffort, contentVersion:controllerVersion, projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
       revision: String(dashboardRevision), message: state.message || "Continue", limit: state.limit || 5,
       queueReady: queueStore.loaded && !queueStore.error, hasDraft: draft, generating, queuedPrompt: queuedPrompts[0]?.url === window.location.href ? queuedPrompts[0].text : "", queueNote: queuedPromptNote,
       queuedPrompts: queuedPrompts.filter(item => item.url === window.location.href).map(({id, text, held}) => ({id, text, held:!!held, preparing: queuedPromptInFlight?.id === id})),
@@ -2719,10 +2720,10 @@ ${LOGIC_START_PROMPT}
       && element.getAttribute("aria-haspopup") === "menu";
   }
 
-  function findThinkingControl(composer) {
+  function findThinkingControl(composer, eligible=buttonIsEnabled) {
     const scope = composer?.closest("form") || (composer && findComposerShell(composer));
     const candidates = [...(scope?.querySelectorAll("button, [role='button']") || [])]
-      .filter(element => buttonIsEnabled(element) && isModelTrigger(element));
+      .filter(element => isModelTrigger(element) && eligible(element));
     return candidates.length === 1 ? candidates[0] : null;
   }
 
@@ -2862,8 +2863,8 @@ ${LOGIC_START_PROMPT}
     return {...decision,response};
   }
 
-  function adaptivePickerEffort(control) {
-    const match = /^(?:6\.2\s*)?(instant|medium|high)$/.exec(pickerText(control));
+  function pickerEffortLabel(control) {
+    const match = /^(?:6\.2\s*)?(instant|medium|high|extra high|pro)$/.exec(pickerText(control));
     return match ? match[1].toUpperCase() : "";
   }
 
@@ -3015,7 +3016,7 @@ ${LOGIC_START_PROMPT}
       menu().dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",code:"Escape",bubbles:true,cancelable:true}));
       verifiedLabel = await wait(() => {
         const control = trigger();
-        return closed(control) && adaptivePickerEffort(control) === target && pickerText(control);
+        return closed(control) && pickerEffortLabel(control) === target && pickerText(control);
       }, "The closed picker did not confirm the requested effort.");
       return confirmed(composer,draft);
     }
@@ -3621,6 +3622,16 @@ ${LOGIC_START_PROMPT}
     runOwnership = { runId, identity: chatIdentity(), url: window.location.href, submitted: null };
   }
 
+  async function reportAutomaticEffort(owner) {
+    const submitted=owner?.submitted;
+    if (!submitted?.effort || owner!==runOwnership || owner.automaticHandoff || owner.identity!==chatIdentity()) return;
+    const observation=submitted.effort;
+    try {
+      const result=await chrome.runtime.sendMessage({type:"AD_EFFORT_SENT",url:window.location.href,...observation});
+      if (result?.ok) delete submitted.effort;
+    } catch { /* An observation cannot change the delivery outcome. */ }
+  }
+
   async function assertRunLocation(runId) {
     requireController();
     const owner = runOwnership;
@@ -3706,6 +3717,7 @@ ${LOGIC_START_PROMPT}
         }
         for (const item of queuedPrompts) { if (item.url === owner.url) item.url = window.location.href; }
         owner.identity = chatIdentity(); owner.url = window.location.href;
+        await reportAutomaticEffort(owner);
         recordDiagnostic("identity_adopted", {confirmationExpired:!beforeDeadline, submissionTextMatches:true,
           messageIdPresent:!!messageId, priorMessageIdPresent:!!submitted.verifiedUserId});
         return;
@@ -4087,7 +4099,9 @@ ${LOGIC_START_PROMPT}
       }
       requireController();
       if (picker) picker.confirmed(findComposer(),text.trim());
-      if (runOwnership?.runId === runId) runOwnership.submitted = { text, before: serverUser, deadline: Date.now() + SEND_ENABLE_TIMEOUT_MS };
+      const owner=runOwnership?.runId===runId ? runOwnership : null;
+      const submitted={text,before:serverUser,deadline:Date.now()+SEND_ENABLE_TIMEOUT_MS};
+      if (owner) owner.submitted=submitted;
       recordDiagnostic("send_attempt", {expectedLength:text.length, draftMatchesExpected:composerDraftMatches(findComposer(), text)});
       clickAttempted = true;
       requireLegacyDispatch();
@@ -4118,6 +4132,10 @@ ${LOGIC_START_PROMPT}
             && current.text.trim() === text.trim();
         }, SEND_ENABLE_TIMEOUT_MS);
         if (!serverDeliveryConfirmed) throw new Error("Server event delivery is uncertain. Inspect the chat and resolve it in Server connection.");
+      }
+      if (picker && owner && owner.submitted===submitted) {
+        submitted.effort={receipt:crypto.randomUUID(),level:effortIntent?.target || "INSTANT"};
+        await reportAutomaticEffort(owner);
       }
       if (addition) queuedPromptNote = "Extra instructions sent with the last automatic message.";
       return true;
@@ -4716,6 +4734,7 @@ ${LOGIC_START_PROMPT}
             await dispatchPolicy.refresh();
             if (!dispatchPolicy.permit?.automatic) throw new Error("The new chat's automatic reasoning enrollment could not be verified.");
             runOwnership.automaticHandoff = false;
+            await reportAutomaticEffort(runOwnership);
           }
           recordDiagnostic("handoff_complete");
           if (receipt.heartbeatSchedule) heartbeatSchedule = receipt.heartbeatSchedule;
