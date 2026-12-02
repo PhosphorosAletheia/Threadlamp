@@ -1361,7 +1361,7 @@ ${LOGIC_START_PROMPT}
       && !state.paused && !state.error && serverInputWait?.runId === state.runId
       && !inputWaitHasReply(user, serverInputWait);
     const selectedEffort = dispatchPolicy.permit?.automatic && !dispatchPolicy.held(window.location.href)
-      ? pickerText(findThinkingControl(composer)).toUpperCase() : "";
+      ? adaptivePickerEffort(findThinkingControl(composer)) : "";
     return { ...publicStatus(), sendCountdown:sendCountdown(), selectedEffort: ["INSTANT","MEDIUM","HIGH"].includes(selectedEffort) ? selectedEffort : "", contentVersion:controllerVersion, projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
       revision: String(dashboardRevision), message: state.message || "Continue", limit: state.limit || 5,
       queueReady: queueStore.loaded && !queueStore.error, hasDraft: draft, generating, queuedPrompt: queuedPrompts[0]?.url === window.location.href ? queuedPrompts[0].text : "", queueNote: queuedPromptNote,
@@ -2765,6 +2765,11 @@ ${LOGIC_START_PROMPT}
     return {...decision,response};
   }
 
+  function adaptivePickerEffort(control) {
+    const match = /^(?:6\.2\s*)?(instant|medium|high)$/.exec(pickerText(control));
+    return match ? match[1].toUpperCase() : "";
+  }
+
   function verifiedEffort(menu) {
     if (!menu) return null;
     const sliders = [...menu.querySelectorAll("[role='slider'],input[type='range']")].filter(isVisible);
@@ -2783,7 +2788,7 @@ ${LOGIC_START_PROMPT}
 
   function automaticEffortGuard(runId, target, assistant) {
     const url = window.location.href, user = latestMessageSnapshot("user");
-    let verified = false, release, lockDeadline = 0;
+    let verifiedLabel = "", release, lockDeadline = 0;
     function unlock() {
       release?.();
       release = null;
@@ -2826,16 +2831,22 @@ ${LOGIC_START_PROMPT}
     function confirmed(composer,draft) {
       check(composer,draft);
       const control = findThinkingControl(composer);
-      if (!release || Date.now() >= lockDeadline || !verified || !closed(control) || pickerText(control) !== target.toLowerCase())
+      if (!release || Date.now() >= lockDeadline || !verifiedLabel || !closed(control) || pickerText(control) !== verifiedLabel)
         throw new Error("The chat's thinking effort changed before Send. Review the picker before resuming.");
       return true;
     }
     async function select(composer,draft) {
-      if (verified) return confirmed(composer,draft);
+      if (verifiedLabel) return confirmed(composer,draft);
       await lock();
       check(composer,draft);
       const trigger = () => findThinkingControl(composer);
       if (!closed(trigger())) throw new Error("Could not identify a closed thinking-effort picker for this composer.");
+      // This picker names both model and effort even when its menu has no slider.
+      const initialLabel = pickerText(trigger());
+      if (target === "INSTANT" && /^6\.2\s*instant$/.test(initialLabel)) {
+        verifiedLabel = initialLabel;
+        return confirmed(composer,draft);
+      }
       trigger().click();
       const menu = () => modelMenu(trigger());
       const wait = async (read, message) => {
@@ -2870,8 +2881,10 @@ ${LOGIC_START_PROMPT}
         }, "The picker did not confirm the requested effort step. Automatic reasoning stopped before Send.");
       }
       menu().dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",code:"Escape",bubbles:true,cancelable:true}));
-      await wait(() => closed(trigger()) && pickerText(trigger()) === target.toLowerCase(), "The closed picker did not confirm the requested effort.");
-      verified = true;
+      verifiedLabel = await wait(() => {
+        const control = trigger();
+        return closed(control) && adaptivePickerEffort(control) === target && pickerText(control);
+      }, "The closed picker did not confirm the requested effort.");
       return confirmed(composer,draft);
     }
     return {select,confirmed,unlock};

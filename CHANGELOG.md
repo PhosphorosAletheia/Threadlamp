@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.8 beta 1
+
+- Logic Mode recognizes the closed **6.2 Instant** picker and rechecks it before sending the startup prompt.
+
 ## 1.23.7 beta 1
 
 - The Continue and Status buttons beside the chat input send as soon as ChatGPT is ready. Logic Mode keeps its random send delay.

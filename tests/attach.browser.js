@@ -76,10 +76,13 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         const trigger=document.createElement("button"); trigger.type="button"; form.append(trigger);
         trigger.setAttribute("aria-label","Select ChatGPT model");trigger.setAttribute("aria-haspopup","menu");
         trigger.setAttribute("aria-expanded","false");trigger.setAttribute("aria-controls","picker");
-        let index=2;
+        const qualified=${process.argv.includes("--qualified-instant")};
+        let index=qualified ? 0 : 2;
         const labels=["Instant","Medium","High","Extra High","Pro"];
-        trigger.textContent=labels[index];window.sentModes=[];window.sentTexts=[];
+        trigger.textContent=qualified ? "6.2 Instant" : labels[index];window.sentModes=[];window.sentTexts=[];
+        window.pickerOpens=0;
         trigger.onclick=()=>{
+          window.pickerOpens++;
           const menu=document.createElement("div");menu.id="picker";menu.setAttribute("role","menu");
           const native=${process.argv.includes("--native-range")};
           const slider=document.createElement(native?"input":"button");slider.type=native?"range":"button";
@@ -126,7 +129,11 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         await waitFor(()=>ui("document.getElementById('queue-pending').textContent.includes('Check fixture once')"),"queued before automatic run");
       }
       const fault=process.argv.find(arg=>arg.startsWith("--picker-fault="))?.split("=")[1];
-      if (fault) {
+      if (fault==="qualified-change") {
+        await evaluate(page,`document.querySelector("textarea").addEventListener("input",()=>{
+          document.querySelector("[aria-controls=picker]").textContent="6.2 High";
+        },{once:true})`);
+      } else if (fault) {
         await evaluate(page,`document.querySelector("[aria-controls=picker]").addEventListener("click",()=>{
           const slider=document.querySelector("[role=slider]");
           if (${JSON.stringify(fault)}==="unconfirmed") slider.onkeydown=()=>{};
@@ -153,6 +160,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
           return schedule?.phase==="sleeping" && schedule.nextRunAt && schedule;
         },"heartbeat scheduled by first IDLE",80000);
         assert.ok(Date.now()-startAt>=15000,"startup observed the minimum send delay");
+        if (process.argv.includes("--qualified-instant")) assert.equal(await evaluate(page,"window.pickerOpens"),0);
         assert.equal(schedule.intervalMinutes,landing ? 60 : 17);
         const remaining=schedule.nextRunAt-Date.now();
         assert.ok(remaining > (schedule.intervalMinutes-1)*60000 && remaining <= schedule.intervalMinutes*60000);
@@ -184,11 +192,11 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       }
       if (fault) {
         const status=await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.error && s;}, "picker held "+fault,80000);
-        assert.match(status.detail,fault==="unconfirmed" ? /did not confirm/ : /response.*changed/);
+        assert.match(status.detail,fault==="qualified-change" ? /effort changed before Send/ : fault==="unconfirmed" ? /did not confirm/ : /response.*changed/);
         assert.deepEqual(await evaluate(page,"window.sentModes"),[]);
-        assert.equal(await evaluate(page,"document.querySelector('textarea').value"),"");
+        if (fault!=="qualified-change") assert.equal(await evaluate(page,"document.querySelector('textarea').value"),"");
         assert.equal(status.queuedPrompts.length,1);
-        console.log("Automatic send held on "+fault+" before writing a draft.");return;
+        console.log("Automatic send held on "+fault+".");return;
       }
       for(let n=1;n<=5;n++) {
         try {await waitFor(()=>evaluate(page,"window.sentModes.length>="+n),"automatic turn "+n,80000);}
