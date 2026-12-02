@@ -114,7 +114,7 @@
     } else if (p.kind === "status") base="Status";
     else if (p.kind === "heartbeat") base=p.prompt;
     else base=s.message;
-    let text = base + "\n\n" + context(p,allowed(db));
+    let text = base + "\n\n" + context(p);
     const head=queue.items[0];
     if (head) {
       text += "\n\nAdditional instructions from the user for this round:\n" + head.text;

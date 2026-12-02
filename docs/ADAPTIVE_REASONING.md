@@ -39,7 +39,7 @@ For example, after diagnosing conflicting test results in High, the assistant ca
 [[LOGIC:CONTINUE:INSTANT]]
 ```
 
-The reminder, expiry notice and next queued instruction travel in the same ordinary follow-up. A mode observation consumes no follow-up. The dashboard commits the count and removes the reserved queue head when you verify delivery.
+A normal follow-up carries the configured message and a one-sentence note such as “Threadlamp confirmed Medium effort for this reply.” The agent chooses its ending according to the work. A reminder or expiry adds one sentence when applicable. Any queued instruction follows the effort note. A mode observation consumes no follow-up. The dashboard commits the count and removes the reserved queue head when you verify delivery.
 
 ## Recovery, handoff and rollback
 

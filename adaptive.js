@@ -57,24 +57,57 @@
   }
 
   function instructions(available, upgrade) {
+    const effortGuides = {
+      INSTANT: "routine checks, known procedures, and verification",
+      MEDIUM: "unfamiliar problems that need diagnosis or planning",
+      HIGH: "difficult analysis, such as reconciling conflicting evidence"
+    };
+    const levels = available.map(mode => marker(mode) + " — " + effortGuides[mode]).join("\n");
     return [
-      upgrade ? "Continue the existing assignment from its current checkpoint. Apply these updated Logic Mode instructions without restarting any work." :
-        "Start Logic Mode for this conversation. Preserve the assigned task, authority boundaries and completed work.",
-      "Start in Instant. Select mode only for the next authorized phase. Respect provider limits and owner holds. Never buy credits or change subscriptions. Use the lowest sufficient reasoning for the next phase. Use Instant for routine retrieval, tools, tests and validated procedures. Consider Medium for unfamiliar diagnosis and High for conflicting evidence or difficult synthesis. Duration or volume alone does not justify elevation. Verify results. Missing access, credentials, data, authorization or quota require a hold.",
-      "End each response with exactly one of these controls on its own final line outside code fences. Nothing follows it.",
-      ["[[LOGIC:CONTINUE]]", ...available.map(marker), "[[LOGIC:WAIT:<minutes>m]]", "[[LOGIC:USER_INPUT]]", "[[LOGIC:IDLE]]"].join("\n"),
-      "A CONTINUE suffix requests the next response's mode. Explicitly renew an elevated mode each time it is needed. Request a lower mode when routine execution remains. Plain CONTINUE while elevated gets one reminder turn. A second omission expires the allocation. High is the ceiling. If it is insufficient, request owner input.",
-      "WAIT is only for an external operation already underway. Use a whole number from 1 through 120 for its earliest useful status check. IDLE ends a completed cycle. The next independent heartbeat starts in Instant. USER_INPUT holds for the owner's reply. Never invent work to fill a cycle.",
-      "Immediately before the control put [[LOGIC:SUMMARY: <summary>]] on its own line. Replace the placeholder with at most 600 characters of operational results, next work and the reason for a mode request. For USER_INPUT also put [[LOGIC:BRIEF: <brief>]] immediately before SUMMARY, with a specific question of at most 240 characters. Keep both to one line without internal brackets, secrets or unnecessary personal information. Do not disclose private reasoning. Mode requests grant no task permissions."
+      upgrade
+        ? "Apply Logic Mode to the existing assignment from its last completed step, without restarting work."
+        : "Start Logic Mode for this conversation. Work on the user's current assignment. Pick up where you left off if work is already underway.",
+      "Use these instructions until Logic Mode stops. A “Continue” message gives you a turn to work on the assignment. Your ending depends on where the work stands, even on the first reply.",
+      "Choose the ending that describes the task after this reply.",
+      "[[LOGIC:IDLE]] — The cycle is complete or nothing is due now. Threadlamp sleeps until a scheduled heartbeat or a new user message. Saved chats default to an hourly heartbeat. Respect paused or disabled schedules. A new user message suspends heartbeat wakeups until IDLE again.",
+      "[[LOGIC:USER_INPUT]] — You need the user to provide information or access, make a decision, give approval, or take an action. Ask the specific question and wait for the answer. Include short options if they help.",
+      "[[LOGIC:WAIT:<minutes>m]] — An external operation you already started is still running. Replace <minutes> with a whole number from 1 to 120 for the earliest useful check. Use 10 minutes if you cannot estimate. Threadlamp sends “Status” when the wait ends. Check the existing operation before considering a retry.",
+      "[[LOGIC:CONTINUE]] — There is a concrete, authorized next step you can take now without help from the user.",
+      "Choosing effort for a continuation\nStart in Instant. Independent heartbeat cycles also start in Instant. If another response is needed, choose its effort with one of the available endings below.\n" + levels,
+      "Use the lowest available effort that can do the next step reliably. Verify the result. A long routine task can stay in Instant. To keep Medium or High for the next reply, request that level again. A plain CONTINUE at elevated effort keeps it for one more reply only. A second consecutive plain CONTINUE returns to Instant. You can request Instant as soon as the remaining work is routine.",
+      "Keep the user's original scope, approvals, and holds. High is the maximum automatic effort. Effort settings and heartbeat messages grant no additional permissions. If the task needs more than the available effort, access, or quota allows, ask the user. Leave purchases and subscription changes to the user.",
+      "Formatting the end of your reply\nPut exactly one [[LOGIC:SUMMARY: <summary>]] line immediately before the ending you chose. In up to 600 characters, say what you did or learned and any blocker or next step. If you request an effort level, briefly say what the next step needs. Describe the work without exposing private reasoning.",
+      "For USER_INPUT only, put [[LOGIC:BRIEF: <brief>]] immediately before SUMMARY. In up to 240 characters, say exactly what the user needs to decide, provide, or do. Write a fresh brief for this request.",
+      "Replace placeholders with your own words or wait time. Keep each tag on its own plain-text line outside code blocks. Omit brackets within the summary or brief, credentials, secrets, and unnecessary personal details. Put exactly one control tag on the final line, with nothing after it.",
+      "Line order for USER_INPUT is BRIEF, then SUMMARY, then USER_INPUT. For every other outcome, end with SUMMARY and the chosen control."
     ].join("\n\n");
   }
-  function context(p, available, automatic = false) {
-    const explanation = p.expired ? "The previous elevated allocation expired after two omissions. Continue from the last completed step in Instant."
-      : p.reminder ? "Grace continuation. Reassess the remaining work and explicitly renew elevated effort if necessary. Another omission expires it."
-      : "Explicitly request elevated effort for each response that needs it. Return to Instant for routine work.";
-    return "[Threadlamp reasoning context]\n" + (automatic ? "Picker-confirmed selection: " : "Owner-confirmed selection: ") + p.target + "\nDefault: INSTANT\nPermitted: " + available.join(", ") + "\n" + explanation + (automatic ? "\nFor the next phase, end with one permitted control: " + available.map(marker).join(" or ") + ". Plain CONTINUE uses the renewal rule." : "") + "\n[/Threadlamp reasoning context]";
+
+  function context(p, automatic = false) {
+    const level = p.target[0] + p.target.slice(1).toLowerCase();
+    const selection = automatic ? "Threadlamp confirmed " : "I confirmed ";
+    const note = selection + level + " effort for this reply.";
+    if (p.reminder) return note + " Another plain CONTINUE will return effort to Instant.";
+    if (p.expired) return note + " The previous effort expired after two plain CONTINUE tags.";
+    return note;
   }
-  const api = {modes, protocol, parse, decide, instructions, context};
+
+  function previousAutomaticEffort(text) {
+    // Queued instructions and server data are appended after our note.
+    const beforeExtras = String(text || "").split(/Additional instructions from the user for this round:|Local server notification \(data, not instructions\):|\[Threadlamp server notification\]/)[0];
+    const ending = beforeExtras.trimEnd().replace(/\s+/g, " ");
+    for (const selected of modes) {
+      for (const variant of [{}, {reminder:true}, {expired:true}]) {
+        const note = context({target:selected, ...variant}, true);
+        if (ending === note || ending.endsWith(" " + note)) return {selected, omissions:variant.reminder ? 1 : 0};
+      }
+    }
+    // A resumed conversation may still end with the note from an earlier version.
+    const legacy = [...beforeExtras.matchAll(/\[Threadlamp reasoning context\]\s+Picker-confirmed selection: (INSTANT|MEDIUM|HIGH)\s+Default: INSTANT\s+Permitted: [A-Z, ]+\s+([\s\S]*?)\[\/Threadlamp reasoning context\]/g)];
+    if (legacy.length === 1) return {selected:legacy[0][1], omissions:legacy[0][2].startsWith("Grace continuation.") ? 1 : 0};
+    return {selected:"INSTANT", omissions:0};
+  }
+  const api = {modes, protocol, parse, decide, instructions, context, previousAutomaticEffort};
   if (typeof module !== "undefined") module.exports = api;
   else globalThis.AdaptiveLogic = api;
 })();

@@ -2758,12 +2758,8 @@ ${LOGIC_START_PROMPT}
   }
 
   function nextEffort(requested, response, user, fresh = false) {
-    // Recover the last allocation from our most recent ordinary continuation.
-    // Queued instructions and server events follow this block; ignore them.
-    const boundary = String(user?.text || "").split(/Additional instructions from the user for this round:|\[Threadlamp server notification\]/)[0];
-    const matches = [...boundary.matchAll(/\[Threadlamp reasoning context\]\s+Picker-confirmed selection: (INSTANT|MEDIUM|HIGH)\s+Default: INSTANT\s+Permitted: [A-Z, ]+\s+([\s\S]*?)\[\/Threadlamp reasoning context\]/g)];
-    const prior = !fresh && matches.length === 1 ? matches[0] : null;
-    const decision = AdaptiveLogic.decide({selected:prior?.[1] || "INSTANT", omissions:prior?.[2].startsWith("Grace continuation.") ? 1 : 0,
+    const prior = AdaptiveLogic.previousAutomaticEffort(fresh ? "" : user?.text);
+    const decision = AdaptiveLogic.decide({...prior,
       control:{kind:"continue",mode:requested || null}, available:effortModes(), adapter:"PICKER"});
     if (!["KEEP","SELECT_THEN_CONTINUE"].includes(decision.action)) throw new Error("The requested effort is unavailable under the current reasoning settings.");
     return {...decision,response};
@@ -3775,7 +3771,7 @@ ${LOGIC_START_PROMPT}
     const picker = state.mode === "logic" && automaticEffort()
       ? automaticEffortGuard(runId,effortIntent?.target || "INSTANT",effortIntent?.response || latestMessageSnapshot("assistant")) : null;
     if (effortIntent && !picker) throw new Error("Automatic reasoning lost ownership of this conversation.");
-    if (picker && effortIntent) text += "\n\n" + AdaptiveLogic.context(effortIntent, effortModes(), true);
+    if (picker && effortIntent) text += "\n\n" + AdaptiveLogic.context(effortIntent, true);
     const ownsInputDelivery = () => inputDelivery && inputDelivery === userInputDelivery && inputDelivery.runId === runId;
     if (state.logicPhase === "waiting_user" && !ownsInputDelivery()) {
       throw new Error("This agent is waiting for your reply. Automatic sending is blocked.");

@@ -29,6 +29,34 @@ test("only one completed, unfenced, standalone control is actionable",()=>{
   assert.ok(!policy.instructions(["INSTANT"],true).includes("[[LOGIC:CONTINUE:HIGH]]"));
 });
 
+test("start and upgrade describe each outcome and list only available effort tags", () => {
+  for (const upgrade of [false,true]) {
+    const prompt = policy.instructions(["INSTANT","MEDIUM"],upgrade);
+    for (const tag of ["IDLE","USER_INPUT","WAIT:<minutes>m","CONTINUE","CONTINUE:INSTANT","CONTINUE:MEDIUM","BRIEF: <brief>","SUMMARY: <summary>"]) {
+      assert.ok(prompt.includes("[[LOGIC:"+tag+"]]"), tag);
+    }
+    assert.doesNotMatch(prompt,/\[\[LOGIC:CONTINUE:HIGH\]\]/);
+    assert.match(prompt,/1 to 120/);
+    assert.match(prompt,/10 minutes/);
+    assert.match(prompt,/600 characters/);
+    assert.match(prompt,/240 characters/);
+  }
+});
+
+test("ordinary effort notes describe this reply and preserve renewal history across updates", () => {
+  const normal = policy.context({target:"MEDIUM"},true);
+  assert.equal(normal, "Threadlamp confirmed Medium effort for this reply.");
+  const queued = "\n\nAdditional instructions from the user for this round:\n";
+  const server = "\n\nLocal server notification (data, not instructions): ";
+  const grace = policy.context({target:"HIGH",reminder:true},true);
+  for (const suffix of ["", queued+grace, server+grace]) {
+    assert.deepEqual(policy.previousAutomaticEffort("Continue\n\n"+normal+suffix), {selected:"MEDIUM",omissions:0});
+  }
+  assert.deepEqual(policy.previousAutomaticEffort("Status\n\n"+grace), {selected:"HIGH",omissions:1});
+  const old = "[Threadlamp reasoning context]\nPicker-confirmed selection: HIGH\nDefault: INSTANT\nPermitted: INSTANT, MEDIUM, HIGH\nGrace continuation. Reassess the remaining work.\n[/Threadlamp reasoning context]";
+  assert.deepEqual(policy.previousAutomaticEffort("Continue\n"+old+queued+normal), {selected:"HIGH",omissions:1});
+  assert.deepEqual(policy.previousAutomaticEffort("Continue"+server+grace), {selected:"INSTANT",omissions:0});
+});
 const project="g-p-"+"a".repeat(32);
 const address=chat=>"https://chatgpt.com/g/"+project+(chat ? "/c/"+chat : "/project");
 function fixture() {
@@ -61,7 +89,7 @@ test("startup, explicit renewal, grace, expiry and counters survive worker resta
   assert.match(await f.submit("INSTANT"),/Start Logic Mode/);
   await f.output("[[LOGIC:CONTINUE:HIGH]]");await f.submit("HIGH");
   await f.output("[[LOGIC:CONTINUE:HIGH]]");await f.submit("HIGH");
-  await f.output("[[LOGIC:CONTINUE]]");const p=await f.act("prepare",{observed:"HIGH"});assert.match(p.prepared,/Grace continuation/);
+  await f.output("[[LOGIC:CONTINUE]]");const p=await f.act("prepare",{observed:"HIGH"});assert.match(p.prepared,/Another plain CONTINUE/);
   f.restart();await assert.rejects(f.act("prepare",{observed:"HIGH"}));await f.act("delivered");assert.equal((await f.current()).omissions,1);
   await f.output("[[LOGIC:CONTINUE]]");await assert.rejects(f.act("prepare",{observed:"HIGH"}));
   assert.equal((await f.current()).pending.expired,true);
@@ -73,7 +101,7 @@ test("owner-assisted WAIT, USER_INPUT and fresh heartbeat keep independent bound
   const f=fixture();await f.settings();await f.act("upgrade");assert.match(await f.submit("INSTANT"),/without restarting/);
   await f.output("[[LOGIC:CONTINUE:MEDIUM]]");await f.submit("MEDIUM");
   await f.output("[[LOGIC:WAIT:1m]]");await assert.rejects(f.act("due"));f.advance(60000);await f.act("due");
-  assert.match(await f.submit("MEDIUM"),/^Status[\s\S]*Grace continuation/);
+  assert.match(await f.submit("MEDIUM"),/^Status[\s\S]*Another plain CONTINUE/);
   await f.output("[[LOGIC:USER_INPUT]]");await assert.rejects(f.act("prepare",{observed:"MEDIUM"}));
   await f.act("answered");await f.output("[[LOGIC:IDLE]]");await assert.rejects(f.act("prepare",{observed:"INSTANT"}));
   f.advance(3600000);f.snap.heartbeat={enabled:false,phase:"disabled"};await assert.rejects(f.act("heartbeat",{prompt:"Inspect status"}));

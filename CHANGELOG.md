@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.6 beta 1
+
+- The Logic Mode startup prompt explains when to finish, ask for input, wait, or continue. Ordinary follow-ups now include a short effort note and leave the next outcome open.
+
 ## 1.23.5 beta 1
 
 - The chat banner, popup, and dashboard show the time remaining before Threadlamp sends a message.
