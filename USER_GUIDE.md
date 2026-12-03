@@ -20,6 +20,7 @@ a control marker:
 | Marker | Meaning |
 | --- | --- |
 | `[[LOGIC:CONTINUE]]` | Send the configured follow-up if eligible. |
+| `[[LOGIC:CONTINUE:MEDIUM]]` | Request Medium for the next follow-up. Use `INSTANT` or `HIGH` to request another permitted level. |
 | `[[LOGIC:USER_INPUT]]` | Wait for your reply, including a form submitted through the connected server. |
 | `[[LOGIC:WAIT:15m]]` | Wait, then request status; whole minutes 1–120 are supported. |
 | `[[LOGIC:IDLE]]` | End this cycle and sleep until a heartbeat. |
@@ -439,5 +440,12 @@ recorded events remain available. Reports help diagnose a failure; they do not
 prove that a remote task completed or that a message was delivered.
 
 ## Adaptive effort for the next response
+
+If the banner says **Waiting for another chat’s thinking-effort selection**, leave
+the chat running. Once the picker is free, Threadlamp verifies the effort and
+continues the pending send automatically. You can still type in the composer
+while it waits. During a follow-up, typing cancels the pending send and keeps
+the queued instruction for a later turn. Send your own message when ready.
+If you interrupted startup, select **Start Logic Mode** when you want to begin.
 
 Choose **Start Logic Mode** in the popup or dashboard to send the adaptive instructions for this chat. The agent list shows the effort currently visible in each chat. Open **Reasoning** to see the last verified automatic send, its time and the number of sends at each level, or to restrict available effort levels. Instant suits a known procedure, Medium suits diagnosis, and High suits conflicting evidence or an unresolved interaction. The agent can escalate directly when an approach stalls and step down when a result makes the next action routine. Threadlamp verifies the requested effort before sending the next follow-up. Other conversations keep their automatic follow-ups and heartbeats. [Setup, example and recovery](docs/ADAPTIVE_REASONING.md)

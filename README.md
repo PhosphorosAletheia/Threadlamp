@@ -30,8 +30,9 @@ not affiliated with, endorsed by, or sponsored by OpenAI.
 
 Requires **Chrome 116 or newer**.
 
-1. Download the extension ZIP from [Threadlamp releases](https://github.com/PhosphorosAletheia/Threadlamp/releases)
-   and extract it into a permanent directory.
+1. On the repository’s `main` branch, select **Code → Download ZIP** and extract
+   the archive into a permanent directory. If you cloned the repository, use
+   the checkout directory instead.
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Select **Load unpacked**, then choose the directory containing `manifest.json`.
 4. Open a ChatGPT conversation and select Threadlamp from Chrome's extensions menu.
