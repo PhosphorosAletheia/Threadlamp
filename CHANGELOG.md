@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.5 beta 1
+
+- Background chats recheck the effort picker when a delayed timer wakes. An enabled heartbeat can return to its schedule after a resolved input or picker hold when Logic Mode verifies a completed IDLE response.
+
 ## 1.24.4 beta 1
 
 - The agent list shows the visible reasoning level. The Reasoning panel includes automatic agents in its overview and records the verified effort for each observed automatic send.

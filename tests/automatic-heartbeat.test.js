@@ -47,7 +47,8 @@ async function setup() {
     assert.fail(`cycle did not sleep: ${f.api.state.detail}`);
   };
   const reply = flag => {
-    manualReply = Object.assign(visibleElement(`Manual work completed.\n[[LOGIC:${flag}]]`), { rank: f.user().rank + 1, querySelector: () => null });
+    manualReply = Object.assign(visibleElement(`Manual work completed.\n[[LOGIC:${flag}]]`), { rank: f.user().rank + 0.5, querySelector: () => null,
+      compareDocumentPosition(node) {return node.rank>this.rank ? 4 : 0;} });
   };
   return { h, f, requests, sender, barrier, settle, reply };
 }
@@ -126,6 +127,21 @@ async function runTests() {
     assert.deepEqual(x.f.sends, []);
   }
 
+  // A scheduled agent that asked for input keeps its alarm off until the
+  // manual reply has itself received a completed IDLE response.
+  x=await setup();
+  await x.f.run();await x.barrier();
+  x.f.newUser();x.reply("USER_INPUT");x.f.api.checkSleepingActivity();
+  for (let i=0;i<80 && x.h.record().phase!=="blocked";i++) {await flush();await x.barrier();}
+  assert.equal(x.h.record().phase,"blocked");
+  assert.equal(x.h.alarms.size,0);
+  assert.equal(x.h.record().cycleHold,true);
+  x.f.newUser();x.reply("IDLE");
+  await x.settle();
+  assert.equal(x.h.alarms.size,1);
+  assert.deepEqual(x.f.sends,[]);
+  assert.ok(x.requests.some(r=>r.type==="HB_AUTO_IDLE" && r.verifiedCycleIdle));
+
   // No timer is created until the page confirms its idle transition.
   const h = await harness();
   const sender = { id: "test-extension", frameId: 0, tab: { id: 17, url: sourceUrl } };
@@ -168,7 +184,7 @@ async function runTests() {
     x.f.setRequestHandler(async message => {
       if (!message.type.startsWith("HB_")) return { ok: true, enabled: false };
       const result = await x.h.dispatch(message, x.sender());
-      if (message.type === "HB_AUTO_IDLE") await new Promise(resolve => { release = resolve; });
+      if (message.type === "HB_AUTO_IDLE" && !release) await new Promise(resolve => { release = resolve; });
       return result;
     });
     const run = x.f.run();

@@ -231,7 +231,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         assert.match(status.detail,fault==="qualified-change" ? /effort changed before Send/ : fault==="unconfirmed" ? /did not confirm/ : /response.*changed/);
         assert.deepEqual(await evaluate(page,"window.sentModes"),[]);
         if (fault!=="qualified-change") assert.equal(await evaluate(page,"document.querySelector('textarea').value"),"");
-        assert.equal(status.queuedPrompts.length,1);
+        assert.equal(status.queuedPrompts.length,standardStart ? 0 : 1);
         const evidence = await waitFor(async()=>{
           const {report}=await heartbeat({type:"DG_EXPORT"});
           return report?.incidents.flatMap(i=>i.events).findLast(e=>e.event==="error" && e.tabId===tabId && e.fault)?.fault;

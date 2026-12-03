@@ -140,6 +140,10 @@ to view status, pause/resume it, queue instructions, reply, or manage its schedu
 For an idle agent, use **Run heartbeat now** beside its status to start its saved
 heartbeat immediately. The schedule must be enabled; resolve any pause, error,
 or unsent chat draft first. The same action is available in the Heartbeat tab.
+An input request suspends the heartbeat while the agent waits for your reply.
+When the resumed cycle finishes with a verified IDLE response, the next heartbeat
+uses the saved interval or scheduled time. This also applies after you resume
+a run that stopped during effort selection.
 
 Check **Hide unavailable agents** above the agent list to show only connected
 agents. Your choice is remembered when you reopen the dashboard. Uncheck it to

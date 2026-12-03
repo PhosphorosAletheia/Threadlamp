@@ -19,7 +19,7 @@ function exposeContentFunctions(source) {
   assert.notEqual(index, -1, "content script wrapper was not found");
   return `${source.slice(0, index)}
     Object.assign(globalThis.__test, {
-      state, waitBeforeSend,
+      state, waitBeforeSend, waitForEffortConfirmation,
       recordDiagnostic,
       diagnosticSnapshot,
       dashboardSnapshot,

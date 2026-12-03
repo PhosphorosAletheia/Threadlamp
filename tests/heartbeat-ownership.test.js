@@ -63,6 +63,28 @@ async function runTests() {
     assert.ok(h.messages.every(item => item.id === 17), "do not message other agents");
   }
 
+  for (const [detail,recover] of [
+    ["Automatic send cancelled. Waiting for you to send your message…",true],
+    ["The closed picker did not confirm the requested effort.",true],
+    ["Logic Mode paused. Waiting for your message…",true],
+    ["Delivery is uncertain; inspect the chat before resuming.",false]
+  ]) {
+    const {h,request,sender}=await setup("blocked");
+    Object.assign(h.record(),{detail,nextRunAt:null});
+    const observe={...request,scheduleId:h.record().id,verifiedCycleIdle:true};
+    const result=await h.dispatch(observe,sender);
+    assert.equal(result.schedule.phase,recover ? "awaiting_idle" : "blocked",detail);
+    assert.equal(h.alarms.size,0);
+    if (recover) {
+      await h.dispatch({type:"HB_CONTROL",tabId:17,action:"pause"});
+      await h.dispatch({type:"HB_STATE",phase:"blocked",cycleHold:true,scheduleId:h.record().id,instanceId:request.instanceId},sender);
+      await h.dispatch(observe,sender);
+      await h.dispatch({type:"HB_STATE",phase:"sleeping",scheduleId:h.record().id,instanceId:request.instanceId},sender);
+      assert.equal(h.record().phase,"paused");
+      assert.equal(h.alarms.size,0);
+    }
+  }
+
   for (const oldOwner of ["closed", "navigated", "still-open"]) {
     const { h, sender, request } = await setup();
     h.tabs.set(99, { id: 99, url: sourceUrl });

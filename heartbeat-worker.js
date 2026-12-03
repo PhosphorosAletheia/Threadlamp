@@ -23,6 +23,12 @@
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("The chat did not acknowledge the heartbeat command.")), 10000); })
     ]).finally(() => clearTimeout(timer));
   };
+  function recoverableCycleHold(record) {
+    if (!record.enabled || record.phase !== "blocked" || record.pendingDestination) return false;
+    if (typeof record.cycleHold === "boolean") return record.cycleHold;
+    // Recognize the holds stored by versions that predate the structured field.
+    return /^(?:Automatic send cancelled\. Waiting for you to send your message…$|Logic Mode (?:paused|resumed)\. |The closed picker did not confirm the requested effort\.(?: |$))/.test(record.detail || "");
+  }
   function publicRecord(record) {
     if (!record) return null;
     const { startPermit, ...schedule } = record;
@@ -49,6 +55,7 @@
   }
   async function block(records, record, detail) {
     record.phase = "blocked";
+    record.cycleHold = false;
     record.detail = detail;
     record.nextRunAt = null;
     await save(records);
@@ -205,7 +212,7 @@
         if (request.target) await DashboardWorker.verifyTarget(request.target);
         record = { ...record, ...configuration, id: record?.id || crypto.randomUUID(), url, tabId: tab.id, chatTitle: tab.title || "Unnamed chat", enabled: true, initialCycle: record?.enabled ? record.initialCycle : !status.running, phase: status.error || status.paused || status.logicPhase === "waiting_user" || (status.running && status.mode !== "logic") ? "blocked" : status.running && status.logicPhase !== "sleeping" ? "active" : "armed", detail: "Schedule saved.", pendingDestination: false, lastSlot: "" };
         record.nextRunAt = Heartbeat.nextRun(record);
-        if (record.phase === "blocked") { record.nextRunAt = null; record.detail = "Resolve the chat's pause or error, then resume the schedule."; }
+        if (record.phase === "blocked") { record.nextRunAt = null; record.cycleHold = status.logicPhase === "waiting_user" && !status.paused; record.detail = "Resolve the chat's pause or error, then resume the schedule."; }
         delete record.startPermit;
         records[record.id] = record;
         await save(records);
@@ -254,6 +261,7 @@
       if (!Heartbeat.sameChat(tab.url, url)) throw new Error("The chat changed before its heartbeat could be saved.");
       const existing = Object.values(records).find(item => Heartbeat.sameChat(item.url, url));
       if (existing) {
+        if (request.verifiedCycleIdle && request.scheduleId !== existing.id) throw new Error("The heartbeat schedule changed before IDLE was confirmed.");
         if (starting && !["disabled", "paused"].includes(existing.phase)) return { ok: true };
         if (!await claimOwner(records, existing, request, sender, !starting)) {
           return { ok: true, schedule: null, detail: "This chat's heartbeat is still owned by another open tab of this conversation." };
@@ -264,6 +272,16 @@
           existing.startPermit = crypto.randomUUID();
           await save(records);
           return { ok: true, startPermit: existing.startPermit };
+        }
+        if (request.verifiedCycleIdle === true && request.scheduleId === existing.id && recoverableCycleHold(existing)) {
+          existing.phase = "awaiting_idle";
+          existing.suspendUntilIdle = true;
+          existing.nextRunAt = null;
+          existing.cycleHold = false;
+          existing.detail = "Work cycle complete. Waiting for heartbeat confirmation.";
+          await save(records);
+          await alarm(existing);
+          return {ok:true,recovered:true,schedule:publicRecord(existing)};
         }
         if (existing.startPermit && existing.startPermit === request.startPermit
             && ["disabled", "paused"].includes(existing.phase)) {
@@ -276,6 +294,7 @@
         return { ok: true, schedule: publicRecord(existing) };
       }
       if (starting) return { ok: true };
+      if (request.verifiedCycleIdle && request.scheduleId) return {ok:true,schedule:null};
       const configuration = Heartbeat.normalize({ kind: "interval", intervalMinutes: 60, timeZone: "America/Chicago",
         prompt: Heartbeat.DEFAULT_PROMPT, message: request.message, limit: request.limit, rolloverEnabled: request.rolloverEnabled });
       const record = { ...configuration, id: crypto.randomUUID(), url, tabId: tab.id, chatTitle: tab.title || "Unnamed chat",
@@ -323,6 +342,9 @@
           record.detail = "Sleeping until the next heartbeat.";
         }
       } else if (["blocked", "paused"].includes(request.phase)) {
+        if (record.phase === "paused" && request.phase === "blocked") return {ok:true,schedule:publicRecord(record)};
+        const retainProtection = record.phase === "blocked" && !recoverableCycleHold(record);
+        record.cycleHold = !retainProtection && request.phase === "blocked" && request.cycleHold === true;
         delete record.startPermit;
         record.phase = request.phase;
         record.nextRunAt = null;

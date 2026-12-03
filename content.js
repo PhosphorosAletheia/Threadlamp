@@ -1623,17 +1623,20 @@ ${LOGIC_START_PROMPT}
     return { instanceId: heartbeatInstanceId, url: window.location.href };
   }
 
-  function syncHeartbeat() {
+  function syncHeartbeat(fault) {
     if (!controllerLive() || assisted()) return;
     if (serverSetup) return;
     if (!heartbeatSchedule?.enabled || (isIdleLogicCycle() && ["paused", "blocked"].includes(heartbeatSchedule.phase))) return;
     const phase = !state.running || state.error || state.logicPhase === "waiting_user" || state.logicPhase === "stopping"
       ? "blocked" : state.paused ? "paused" : state.logicPhase === "sleeping" ? "sleeping" : "active";
+    const cycleHold = phase === "blocked" && (state.logicPhase === "waiting_user" ||
+      fault?.mode === "logic" && fault.sendAttempted === false && ["read","step","close"].includes(fault.stage)
+      && ThreadlampDiagnosticSchema.reason(state.detail) === "effort_unconfirmed");
     const fingerprint = `${state.runId}|${phase}|${manualHeartbeatCycle}|${window.location.pathname}|${currentConversationTitle()}|${["blocked", "paused"].includes(phase) ? state.detail : ""}`;
     if (fingerprint === heartbeatFingerprint) return;
     heartbeatFingerprint = fingerprint;
     const id = heartbeatSchedule.id;
-    void heartbeatMessage("HB_STATE", { phase, suspendUntilIdle: manualHeartbeatCycle, detail: state.detail, chatTitle: currentConversationTitle() }).then(result => {
+    void heartbeatMessage("HB_STATE", { phase, cycleHold, suspendUntilIdle: manualHeartbeatCycle, detail: state.detail, chatTitle: currentConversationTitle() }).then(result => {
       if (result?.ok === false) throw new Error(result.error);
       if (heartbeatSchedule?.enabled && heartbeatSchedule.id === id && heartbeatFingerprint === fingerprint && result?.schedule) {
         heartbeatSchedule = result.schedule;
@@ -1763,14 +1766,25 @@ ${LOGIC_START_PROMPT}
     }
   }
 
-  async function parkLogicCycle(runId, previousUser) {
+  async function parkLogicCycle(runId, previousUser, idleResponse) {
     const idleUrl = window.location.href;
     let heartbeatDetail;
     const startPermit = runOwnership?.runId === runId && runOwnership.heartbeatStartPermit;
-    if (!heartbeatSchedule?.enabled || startPermit) {
+    const confirmsCycleIdle = () => {
+      if (!idleResponse?.element || !previousUser?.element || !state.running || state.runId !== runId ||
+          state.paused || state.error || window.location.href !== idleUrl || isGenerating() ||
+          !findComposer() || composerText(findComposer())) return false;
+      const assistant = latestMessageSnapshot("assistant"), user = latestMessageSnapshot("user");
+      return !snapshotChanged(assistant,idleResponse) && parseLogicDirective(assistant.text).flag === "idle" &&
+        user.element && !snapshotChanged(user,previousUser) && elementComesAfter(assistant.element,previousUser.element);
+    };
+    // A fast reply can reach IDLE while a prior HB_STATE acknowledgement is
+    // still in flight. Let the worker consult the durable hold for this owner.
+    const verifiedCycleIdle = !!(heartbeatSchedule?.enabled && heartbeatSchedule.phase !== "paused" && confirmsCycleIdle());
+    if (!heartbeatSchedule?.enabled || startPermit || verifiedCycleIdle) {
       state.logicPhase = "arming_heartbeat";
       setDetail("Work cycle complete. Preparing its heartbeat…");
-      const result = await heartbeatMessage("HB_AUTO_IDLE", { url: idleUrl, startPermit, message: state.message, limit: state.limit, rolloverEnabled: state.rolloverEnabled });
+      const result = await heartbeatMessage("HB_AUTO_IDLE", { url: idleUrl, startPermit, verifiedCycleIdle, message: state.message, limit: state.limit, rolloverEnabled: state.rolloverEnabled });
       if (!state.running || state.runId !== runId) {
         if (result?.schedule?.phase === "awaiting_idle" && window.location.href === idleUrl
           && (state.mode === "idle" || state.logicPhase === "stopping")) {
@@ -1782,7 +1796,10 @@ ${LOGIC_START_PROMPT}
       if (window.location.href !== idleUrl) throw new Error("The chat changed while preparing its heartbeat. No heartbeat was armed.");
       if (result?.ok === false) throw new Error(result.error || "The automatic heartbeat could not be configured.");
       if (startPermit) delete runOwnership.heartbeatStartPermit;
-      if (result?.schedule) heartbeatSchedule = result.schedule;
+      if (result?.recovered && !confirmsCycleIdle()) {
+        throw new Error("The chat changed while confirming IDLE. Review the heartbeat before resuming.");
+      }
+      heartbeatSchedule = result?.schedule || null;
       heartbeatDetail = result?.detail;
     }
     if (!heartbeatSchedule?.enabled || ["paused", "blocked", "disabled"].includes(heartbeatSchedule.phase)) {
@@ -2905,6 +2922,19 @@ ${LOGIC_START_PROMPT}
     return sample && AdaptiveLogic.modes.includes(sample.mode) ? sample : null;
   }
 
+  async function waitForEffortConfirmation(check,read,message) {
+    const deadline = Date.now() + SEND_ENABLE_TIMEOUT_MS;
+    for (;;) {
+      // A background timer can wake after the deadline. Check ownership and
+      // sample the settled control before deciding that confirmation failed.
+      check();
+      const result = read();
+      if (result) return result;
+      if (Date.now() >= deadline) throw new Error(message);
+      await sleep(80);
+    }
+  }
+
   function automaticEffortGuard(runId, target, assistant) {
     const url = window.location.href, user = latestMessageSnapshot("user");
     let stage = "lock";
@@ -2979,16 +3009,7 @@ ${LOGIC_START_PROMPT}
         );
         if (!owned) throw new Error("Could not identify the thinking-effort menu for this composer.");
       }
-      const wait = async (read, message) => {
-        const deadline = Date.now() + SEND_ENABLE_TIMEOUT_MS;
-        do {
-          check(composer,draft);
-          const result = read();
-          if (result) return result;
-          await sleep(80);
-        } while (Date.now() < deadline);
-        throw new Error(message);
-      };
+      const wait = (read,message) => waitForEffortConfirmation(() => check(composer,draft),read,message);
       stage = "read";
       let current = await wait(() => verifiedEffort(menu()), "Could not confirm Instant, Medium, or High from the effort label and slider position. Review the current effort.");
       const index = AdaptiveLogic.modes.indexOf(target);
@@ -3051,7 +3072,7 @@ ${LOGIC_START_PROMPT}
     state.error = error;
     updateOverlay();
     updateQuickActions();
-    syncHeartbeat();
+    syncHeartbeat(fault);
   }
 
   function normalizeQueuedPrompts(pending) {
@@ -4801,7 +4822,7 @@ ${LOGIC_START_PROMPT}
 
         if (flag === "idle") {
           state.waitUntil = null; state.waitMinutes = null;
-          await parkLogicCycle(runId, previousUser);
+          await parkLogicCycle(runId, previousUser, response);
           return;
         }
 
