@@ -6,6 +6,8 @@ Choose **Start Logic Mode** in the popup or dashboard. Threadlamp prepares autom
 
 A new cycle starts at Instant. When the composer already shows **6.2 Instant**, Threadlamp verifies that label again immediately before sending. When a completed response ends with `[[LOGIC:CONTINUE:MEDIUM]]` or `[[LOGIC:CONTINUE:HIGH]]`, Threadlamp opens that chat’s visible picker, selects the requested level and sends the configured follow-up, including the next queued instruction. The slider must settle on the matching numbered level and the closed control must show that level at Send. If the picker is above High, ambiguous or unresponsive, inspect the banner and resume after resolving it. An explicit pause or a request for user input still holds the chat. Use the regular dashboard or popup controls to operate the run.
 
+If another chat is using the effort picker, the banner shows that Logic Mode is waiting. The pending send continues automatically when the picker is free.
+
 Each conversation is enrolled separately. To switch an existing assisted session, first reconcile any prepared message. Stop the assisted session at a reviewed boundary, then enable automatic reasoning for that chat. To return to ordinary Logic Mode, stop the automatic run and choose **Turn off automatic reasoning for this chat**.
 
 ## Owner-assisted sessions

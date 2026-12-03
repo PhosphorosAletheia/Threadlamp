@@ -2945,9 +2945,10 @@ ${LOGIC_START_PROMPT}
     }
     // The control is tab-local, but the provider can share picker preferences
     // across tabs. Hold the same-origin lock from observation through click.
-    async function lock() {
-      const until = Date.now() + SEND_ENABLE_TIMEOUT_MS;
-      while (Date.now() < until) {
+    async function lock(composer, draft) {
+      let waiting = false;
+      while (await waitForLogicResume(runId)) {
+        checkContext(composer, draft);
         const acquired = await new Promise((resolve,reject) => {
           navigator.locks.request("threadlamp-thinking-effort", {ifAvailable:true}, token => {
             if (!token) { resolve(false); return; }
@@ -2959,38 +2960,49 @@ ${LOGIC_START_PROMPT}
             });
           }).catch(reject);
         });
-        if (acquired) return;
+        if (acquired) {
+          if (!state.paused) return true;
+          unlock();
+        } else if (!waiting && state.running && state.runId === runId && !state.paused) {
+          setDetail("Waiting for another chat’s thinking-effort selection. This chat will continue automatically.");
+          waiting = true;
+        }
         await sleep(POLL_MS);
       }
-      throw new Error("Another chat is changing thinking effort. Resume after its selection finishes.");
+      return false;
     }
     function sameTurn(role, expected) {
       const now = latestMessageSnapshot(role);
       return now.element === expected.element && now.text === expected.text;
     }
-    function check(composer, draft) {
+    function checkContext(composer, draft) {
       requireController();
-      if (!release || Date.now() >= lockDeadline || !state.running || state.runId !== runId || state.paused || state.error || window.location.href !== url ||
-          findComposer() !== composer || !composerDraftMatches(composer,draft) || isGenerating() ||
-          !sameTurn("user",user) || !sameTurn("assistant",assistant) ||
+      const sameChat = state.running && state.runId === runId && window.location.href === url && findComposer() === composer;
+      const unchanged = sameChat && composerDraftMatches(composer,draft) && sameTurn("user",user);
+      if (stage === "lock" && sameChat && !unchanged) throw new ManualComposerActivity();
+      if (!unchanged || state.paused || state.error || isGenerating() || !sameTurn("assistant",assistant) ||
           !automaticEffort() || !effortModes().includes(target)) {
         throw new Error("The chat, response, draft, or permitted effort changed. Automatic reasoning stopped.");
       }
+    }
+    function check(composer, draft) {
+      checkContext(composer,draft);
+      if (!release || Date.now() >= lockDeadline) throw new Error("The thinking-effort selection expired. Review the picker before resuming.");
     }
     const closed = control => control?.getAttribute("aria-expanded") === "false" && !visibleThinkingMenus().length;
     function confirmed(composer,draft) {
       stage = "before_send";
       check(composer,draft);
       const control = findThinkingControl(composer);
-      if (!release || Date.now() >= lockDeadline || !verifiedLabel || !closed(control) || pickerText(control) !== verifiedLabel)
+      if (!verifiedLabel || !closed(control) || pickerText(control) !== verifiedLabel)
         throw new Error("The chat's thinking effort changed before Send. Review the picker before resuming.");
       return true;
     }
     async function select(composer,draft) {
       if (verifiedLabel) return confirmed(composer,draft);
-      await lock();
-      stage = "open";
+      if (!await lock(composer,draft)) return false;
       check(composer,draft);
+      stage = "open";
       const trigger = () => findThinkingControl(composer);
       const menu = () => modelMenu(trigger());
       const control = trigger();
@@ -4055,7 +4067,7 @@ ${LOGIC_START_PROMPT}
       if (hasMaximumLengthNotice()) { stopForMaximumLength(); return false; }
       if (beforeWrite && !beforeWrite(composer)) return false;
       if (sendGuard && !await sendGuard(composer, "")) return false;
-      if (picker) await picker.select(composer,"");
+      if (picker && !await picker.select(composer,"")) return false;
       if (!state.running || state.runId !== runId) return false;
       checkAddition("");
 

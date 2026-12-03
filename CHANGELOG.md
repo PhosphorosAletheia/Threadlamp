@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.6 beta 1
+
+- When another chat is selecting thinking effort, Logic Mode waits and continues the pending send automatically once the picker is available.
+
 ## 1.24.5 beta 1
 
 - Background chats recheck the effort picker when a delayed timer wakes. An enabled heartbeat can return to its schedule after a resolved input or picker hold when Logic Mode verifies a completed IDLE response.

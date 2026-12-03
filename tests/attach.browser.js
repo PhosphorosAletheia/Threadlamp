@@ -143,12 +143,43 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
           if (${JSON.stringify(fault)}==="response") document.querySelector("[data-message-author-role=assistant]").textContent="[[LOGIC:USER_INPUT]]";
         })`);
       }
+      const pickerWait = process.argv.includes("--picker-wait") || process.argv.includes("--picker-wait-edit");
+      if (pickerWait) {
+        await evaluate(page,`new Promise(held => {
+          navigator.locks.request("threadlamp-thinking-effort", () => new Promise(release => {
+            window.releasePicker = release;
+            held(true);
+          }));
+        })`);
+      }
       const startAt=Date.now();
       if (standardStart && process.argv.includes("--dashboard-start")) await ui("document.querySelector('#run-form [data-action=start_logic]').click()");
       else if (standardStart) {
         const started=await send({type:"START_LOGIC",message:"Continue",limit:10});
         assert.equal(started.running,true,JSON.stringify(started));
       } else await ui("document.querySelector('#adaptive-run [data-action=start_logic]').click()");
+      if (pickerWait) {
+        await waitFor(async () => (await send({type:"DB_SNAPSHOT"})).detail.includes("will continue automatically"),"waiting for effort picker",80000);
+        await sleep(9000);
+        const waiting = await send({type:"DB_SNAPSHOT"});
+        assert.ok(waiting.running && !waiting.error);
+        assert.equal(await evaluate(page,"window.sentTexts.length"),0);
+        if (process.argv.includes("--picker-wait-edit")) {
+          await evaluate(page,"document.querySelector('textarea').focus()");
+          await call("Input.insertText",{text:"My unsent draft"},page);
+          await waitFor(async () => !(await send({type:"DB_SNAPSHOT"})).running,"manual draft cancelled startup");
+          await evaluate(page,"window.releasePicker()");
+          assert.equal(await evaluate(page,"document.querySelector('textarea').value"),"My unsent draft");
+          assert.equal(await evaluate(page,"window.sentTexts.length"),0);
+        } else {
+          await evaluate(page,"window.releasePicker()");
+          await waitFor(()=>evaluate(page,"window.sentTexts.length > 0"),"automatic send after release");
+          const texts=await evaluate(page,"window.sentTexts");
+          assert.equal(texts.length,1);
+          assert.match(texts[0],/Start Logic Mode/);
+        }
+        console.log("Picker contention verified beyond the previous timeout.");return;
+      }
       if (process.argv.includes("--reload-countdown")) {
         await waitFor(()=>evaluate(page,"window.sentTexts.length===1"),"startup sent",80000);
         const before=await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return s.sendCountdown && s;},"follow-up countdown");
