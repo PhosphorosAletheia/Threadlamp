@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.7 beta 1
+
+- When a background tab wakes after its thinking-effort lock expires, Logic Mode reacquires the picker and verifies the pending step before sending.
+
 ## 1.24.6 beta 1
 
 - When another chat is selecting thinking effort, Logic Mode waits and continues the pending send automatically once the picker is available.

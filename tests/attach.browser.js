@@ -144,6 +144,41 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         })`);
       }
       const pickerWait = process.argv.includes("--picker-wait") || process.argv.includes("--picker-wait-edit");
+      const expiry = process.argv.find(arg=>arg.startsWith("--picker-expiry="))?.split("=")[1];
+      if (expiry) {
+        assert.ok(["close","changed","draft","before-send"].includes(expiry));
+        // Simulate a throttled extension waking past its lease deadline. Queue
+        // another real Web Lock owner before the pending observation resumes.
+        await evaluate(w.sessionId,`chrome.scripting.executeScript({target:{tabId:${tabId}},args:[${JSON.stringify(expiry)}],func:scenario=>{
+          if (scenario==="close") {
+            const schedule=setTimeout;
+            window.setTimeout=(callback,ms,...args)=>schedule(callback,
+              ms===80 && document.documentElement.hasAttribute("data-expired") ? 26000 : ms,...args);
+          } else {
+            const now=Date.now;
+            Date.now=()=>now()+(document.documentElement.hasAttribute("data-expired") ? 30000 : 0);
+          }
+        }})`);
+        await evaluate(page,`(() => {
+          const expire=()=>{
+            document.documentElement.setAttribute("data-expired","");
+            navigator.locks.request("threadlamp-thinking-effort",()=>new Promise(resolve=>{window.releasePeer=resolve}));
+          };
+          if (${JSON.stringify(expiry)}==="before-send") document.querySelector("textarea").addEventListener("input",expire,{once:true});
+          else document.addEventListener("keydown",function close(e){
+            if (e.key!=="Escape") return;
+            if (${JSON.stringify(expiry)}==="close") {
+              if (window.sentTexts.length!==1) return;
+              // Let the picker settle while the extension's observation sleeps.
+              e.stopPropagation();
+              const menu=e.target;
+              setTimeout(()=>menu.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})),120);
+            }
+            document.removeEventListener("keydown",close,true);
+            expire();
+          },true);
+        })()`);
+      }
       if (pickerWait) {
         await evaluate(page,`new Promise(held => {
           navigator.locks.request("threadlamp-thinking-effort", () => new Promise(release => {
@@ -158,6 +193,35 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         const started=await send({type:"START_LOGIC",message:"Continue",limit:10});
         assert.equal(started.running,true,JSON.stringify(started));
       } else await ui("document.querySelector('#adaptive-run [data-action=start_logic]').click()");
+      if (expiry) {
+        const followup = expiry==="close";
+        if (followup) {
+          await waitFor(()=>evaluate(page,"window.sentTexts.length===1"),"startup before delayed follow-up",80000);
+          const snap=await send({type:"DB_SNAPSHOT"});
+          const queued=await send({type:"DB_EXECUTE",action:"queue_append",commandId:"during-picker-cycle",target:{
+            instanceId:snap.instanceId,url:snap.url,revision:snap.revision},payload:{text:"After picker expiry"}});
+          assert.equal(queued.ok,true);
+        }
+        await waitFor(()=>evaluate(page,"!!window.releasePeer"),"competing owner acquired expired lease",100000);
+        await waitFor(async()=>(await send({type:"DB_SNAPSHOT"})).detail.includes("will continue automatically"),"expired selection waiting for lock");
+        assert.equal(await evaluate(page,"window.sentTexts.length"),followup ? 1 : 0);
+        if (expiry==="changed") await evaluate(page,"document.querySelector('[aria-controls=picker]').textContent='High'");
+        if (expiry==="draft") await evaluate(page,"document.querySelector('textarea').value='My unsent draft'");
+        await evaluate(page,"window.releasePeer()");
+        if (expiry==="changed" || expiry==="draft") {
+          const stopped=await waitFor(async()=>{const s=await send({type:"DB_SNAPSHOT"});return !s.running && s;},"changed context stopped");
+          assert.match(stopped.detail,expiry==="changed" ? /closed picker did not confirm/ : /edited or sent a message/);
+          assert.equal(stopped.error,expiry==="changed");
+          assert.equal(await evaluate(page,"window.sentTexts.length"),0);
+          if (expiry==="draft") assert.equal(await evaluate(page,"document.querySelector('textarea').value"),"My unsent draft");
+        } else {
+          await waitFor(()=>evaluate(page,"window.sentTexts.length==="+(followup ? 2 : 1)),"pending send after expiry");
+          assert.deepEqual(await evaluate(page,"window.sentModes"),followup ? [0,1] : [0]);
+          assert.equal(await evaluate(page,"window.pickerOpens"),followup ? 2 : 1);
+          if (followup) assert.match(await evaluate(page,"window.sentTexts[1]"),/After picker expiry/);
+        }
+        console.log("Picker expiry verified: "+expiry);return;
+      }
       if (pickerWait) {
         await waitFor(async () => (await send({type:"DB_SNAPSHOT"})).detail.includes("will continue automatically"),"waiting for effort picker",80000);
         await sleep(9000);

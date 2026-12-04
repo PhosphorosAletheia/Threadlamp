@@ -43,7 +43,9 @@ function paragraphNodes(text) {
       setTimeout(wake) {now=10000;return setImmediate(wake);}});
     const observation=h.api.waitForEffortConfirmation(()=>{
       if (now && outcome==="ownership changed") throw Error("lost ownership");
-    },()=>{reads++;return now && outcome==="settled" ? "INSTANT" : null;}, "not confirmed");
+      reads++;
+      return now && outcome==="settled" ? "INSTANT" : null;
+    }, "not confirmed");
     if (outcome==="settled") assert.equal(await observation,"INSTANT");
     else await assert.rejects(observation,outcome==="wrong" ? /not confirmed/ : /lost ownership/);
     assert.equal(reads,outcome==="ownership changed" ? 1 : 2);

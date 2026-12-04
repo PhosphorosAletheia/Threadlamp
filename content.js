@@ -2922,13 +2922,12 @@ ${LOGIC_START_PROMPT}
     return sample && AdaptiveLogic.modes.includes(sample.mode) ? sample : null;
   }
 
-  async function waitForEffortConfirmation(check,read,message) {
+  async function waitForEffortConfirmation(read,message) {
     const deadline = Date.now() + SEND_ENABLE_TIMEOUT_MS;
     for (;;) {
       // A background timer can wake after the deadline. Check ownership and
       // sample the settled control before deciding that confirmation failed.
-      check();
-      const result = read();
+      const result = await read();
       if (result) return result;
       if (Date.now() >= deadline) throw new Error(message);
       await sleep(80);
@@ -2943,8 +2942,9 @@ ${LOGIC_START_PROMPT}
       release?.();
       release = null;
     }
-    // The control is tab-local, but the provider can share picker preferences
-    // across tabs. Hold the same-origin lock from observation through click.
+    // Other tabs can use the shared picker when this tab's lease expires.
+    // Reacquire it before reading the pending step or confirming Send.
+    const hasLock = () => Boolean(release) && Date.now() < lockDeadline;
     async function lock(composer, draft) {
       let waiting = false;
       while (await waitForLogicResume(runId)) {
@@ -2979,7 +2979,7 @@ ${LOGIC_START_PROMPT}
       requireController();
       const sameChat = state.running && state.runId === runId && window.location.href === url && findComposer() === composer;
       const unchanged = sameChat && composerDraftMatches(composer,draft) && sameTurn("user",user);
-      if (stage === "lock" && sameChat && !unchanged) throw new ManualComposerActivity();
+      if (!draft && sameChat && !unchanged) throw new ManualComposerActivity();
       if (!unchanged || state.paused || state.error || isGenerating() || !sameTurn("assistant",assistant) ||
           !automaticEffort() || !effortModes().includes(target)) {
         throw new Error("The chat, response, draft, or permitted effort changed. Automatic reasoning stopped.");
@@ -2987,7 +2987,12 @@ ${LOGIC_START_PROMPT}
     }
     function check(composer, draft) {
       checkContext(composer,draft);
-      if (!release || Date.now() >= lockDeadline) throw new Error("The thinking-effort selection expired. Review the picker before resuming.");
+      if (!hasLock()) throw new Error("The thinking-effort selection expired. Review the picker before resuming.");
+    }
+    async function reacquire(composer, draft) {
+      checkContext(composer,draft);
+      unlock(); // The deadline can pass before the timer runs in a hidden tab.
+      return lock(composer,draft);
     }
     const closed = control => control?.getAttribute("aria-expanded") === "false" && !visibleThinkingMenus().length;
     function confirmed(composer,draft) {
@@ -3021,7 +3026,11 @@ ${LOGIC_START_PROMPT}
         );
         if (!owned) throw new Error("Could not identify the thinking-effort menu for this composer.");
       }
-      const wait = (read,message) => waitForEffortConfirmation(() => check(composer,draft),read,message);
+      const wait = (read,message) => waitForEffortConfirmation(async () => {
+        if (!hasLock()) await reacquire(composer,draft);
+        check(composer,draft);
+        return read();
+      },message);
       stage = "read";
       let current = await wait(() => verifiedEffort(menu()), "Could not confirm Instant, Medium, or High from the effort label and slider position. Review the current effort.");
       const index = AdaptiveLogic.modes.indexOf(target);
@@ -3057,7 +3066,7 @@ ${LOGIC_START_PROMPT}
       return {stage, target, sameLocation:window.location.href === url, sameUserTurn:sameTurn("user",user),
         sameAssistantTurn:sameTurn("assistant",assistant)};
     }
-    return {select,confirmed,unlock,evidence};
+    return {select,confirmed,hasLock,reacquire,unlock,evidence};
   }
 
   function setDetail(detail, error = false, retainNotice = false, fault) {
@@ -4119,7 +4128,15 @@ ${LOGIC_START_PROMPT}
         // Once Send is attempted, delivery can be uncertain. Never automatically
         // replay the user's extra instructions after a timeout or restart.
         queueReservation = await queueStore.reserve(addition);
-        // The save yields: recheck the run, draft and project before clicking.
+      }
+      // A background tab can wake after its lease expired, including after a
+      // queue save. Only reacquire the picker, never repeat a write or reserve.
+      const expiredPicker = picker && !picker.hasLock();
+      if (expiredPicker) {
+        if (!await picker.reacquire(composer,text.trim())) return false;
+        await assertHeartbeatSendLocation(runId, heartbeatHandoff, "This tab left the scheduled conversation before the message could be sent.");
+      }
+      if (addition || expiredPicker) {
         if (!state.running || state.runId !== runId) return false;
         checkAddition(text.trim());
         if (sendGuard && !await sendGuard(composer, text.trim())) return false;
@@ -4127,6 +4144,8 @@ ${LOGIC_START_PROMPT}
         checkAddition(text.trim());
         sendButton = findSendButton();
         if (!buttonIsEnabled(sendButton)) throw new Error("The ChatGPT Send button is unavailable.");
+      }
+      if (addition) {
         queuedPromptNote = "Queued prompt included in the send attempt. Check the chat if delivery fails.";
         updatePromptControls();
       }
