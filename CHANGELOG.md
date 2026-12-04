@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.8 beta 1
+
+- When a background tab first sees a saved project chat after its first reply, Logic Mode can verify the posted continuation against the active handoff and process the reply.
+
 ## 1.24.7 beta 1
 
 - When a background tab wakes after its thinking-effort lock expires, Logic Mode reacquires the picker and verifies the pending step before sending.

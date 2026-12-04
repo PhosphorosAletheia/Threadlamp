@@ -893,6 +893,17 @@ function completeLogicRollover(request, sender) {
     }
     if (request.type === "LOGIC_ROLLOVER_CHECK") {
       if (rollover.completed) throw new Error("This handoff was already completed. It cannot send another startup.");
+      if (request.destinationUrl !== undefined) {
+        const destination = chatPathFromUrl(sender.tab.url);
+        const savedId = destination.match(/^\/g\/[^/]+\/c\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i)?.[1];
+        const sourceId = chatPathFromUrl(rollover.sourceUrl).split("/").at(-1);
+        if (rollover.completing || !isChatGptUrl(request.destinationUrl)
+          || new URL(request.destinationUrl).origin !== new URL(sender.tab.url).origin
+          || chatPathFromUrl(request.destinationUrl) !== destination
+          || !savedId || savedId.toLowerCase() === sourceId.toLowerCase()) {
+          throw new Error("The saved conversation could not be verified for this handoff.");
+        }
+      }
       if (rollover.automaticEffort) {
         const policy=await AdaptiveWorker.permission(rollover.sourceUrl,rollover.sourceTabId);
         if (!policy.automatic || policy.held || !policy.modes.includes("INSTANT"))

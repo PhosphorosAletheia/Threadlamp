@@ -3715,12 +3715,21 @@ ${LOGIC_START_PROMPT}
       const beforeDeadline = Date.now() <= deadline;
       const lateEvidence = !!messageId && (submitted.verifiedUserId
         || Date.now() <= submitted.deadline + SEND_ENABLE_TIMEOUT_MS);
-      if (matchesSubmission(user) && (!submitted.verifiedUserId || messageId === submitted.verifiedUserId)
-        && (beforeDeadline || lateEvidence)) {
+      if (matchesSubmission(user) && (!submitted.verifiedUserId || messageId === submitted.verifiedUserId)) {
+        // A background tab can first observe the saved URL after the reply is
+        // complete. Only a still-claimed rollover can confirm this late send.
+        const needsReceipt = !beforeDeadline && !lateEvidence;
         const ownsSubmission = () => controllerLive() && state.running && !state.paused && state.runId === runId
           && owner === runOwnership && owner.submitted === submitted && candidate()
           && matchesSubmission(latestMessageSnapshot("user"))
-          && (!messageId || messageSnapshotId(latestMessageSnapshot("user")) === messageId);
+          && (!messageId || messageSnapshotId(latestMessageSnapshot("user")) === messageId)
+          && (!needsReceipt || messageElements("user").length === 1);
+        if (needsReceipt) {
+          if (!submitted.handoffId || !messageId || submitted.before.element || !ownsSubmission()) break;
+          const check = await chrome.runtime.sendMessage({type:"LOGIC_ROLLOVER_CHECK",
+            requestId:submitted.handoffId, destinationUrl:window.location.href});
+          if (!check?.ok || chatIdentity() !== destinationIdentity || !ownsSubmission()) break;
+        }
         const moveOptions = {
           validate: () => ownsSubmission() && chatIdentity() === destinationIdentity,
           retarget: (previous, current) => {
@@ -4153,6 +4162,7 @@ ${LOGIC_START_PROMPT}
       if (picker) picker.confirmed(findComposer(),text.trim());
       const owner=runOwnership?.runId===runId ? runOwnership : null;
       const submitted={text,before:serverUser,deadline:Date.now()+SEND_ENABLE_TIMEOUT_MS};
+      if (heartbeatHandoff?.failureId) submitted.handoffId = heartbeatHandoff.failureId;
       if (owner) owner.submitted=submitted;
       recordDiagnostic("send_attempt", {expectedLength:text.length, draftMatchesExpected:composerDraftMatches(findComposer(), text)});
       clickAttempted = true;
