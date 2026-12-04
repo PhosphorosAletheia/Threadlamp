@@ -327,6 +327,7 @@ function contentHarness(timing = {}) {
     handoff() {return Promise.resolve({items: context.__test?.pendingQueueForTest || []});}
   };
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(root, "adaptive.js"), "utf8"), context, { filename: "adaptive.js" });
   vm.runInContext(fs.readFileSync(path.join(root, "server-link.js"), "utf8"), context, { filename: "server-link.js" });
   // Exercise transitions explicitly, without the startup claim racing the fixtures.
   // Other fixtures exercise dispatch without advancing the clock by a random interval.
@@ -649,10 +650,9 @@ async function testContentRolloverGuards() {
 
   document.title = "  Initialize\nExample Research  ";
   assert.equal(api.currentConversationTitle(), "Initialize Example Research");
-  assert.equal(
-    api.buildRolloverPrompt("Initialize Example Research").includes("[[LOGIC:CONTINUE]]"),
-    true
-  );
+  const prompt = api.buildRolloverPrompt("Initialize Example Research");
+  assert.ok(prompt.includes("[[LOGIC:CONTINUE]]"));
+  assert.ok(prompt.includes(require("../adaptive.js").waitInstructions));
   assert.equal(api.classifyRolloverDraft("", "Continue"), "empty");
   assert.equal(api.classifyRolloverDraft("Continue", "Continue"), "replace_carryover");
   assert.equal(api.classifyRolloverDraft("continue", "Continue"), "replace_carryover");

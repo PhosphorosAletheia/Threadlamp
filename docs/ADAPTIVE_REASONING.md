@@ -28,7 +28,7 @@ One prepared submission can be outstanding across the profile. This prevents two
 | `[[LOGIC:CONTINUE:INSTANT]]` | Request Instant for the next response. |
 | `[[LOGIC:CONTINUE:MEDIUM]]` | Request or renew Medium for one response. |
 | `[[LOGIC:CONTINUE:HIGH]]` | Request or renew High for one response. |
-| `[[LOGIC:WAIT:15m]]` | Wait for an existing operation. A whole number from 1 to 120 sets the earliest status check. A due check follows the same omission policy. |
+| `[[LOGIC:WAIT:15m]]` | Wait for an existing operation or a tool cooldown. A whole number from 1 to 120 sets the earliest status check. A due check follows the same omission policy. |
 | `[[LOGIC:USER_INPUT]]` | Hold until the owner answers in the chat and confirms **I supplied the requested input**. |
 | `[[LOGIC:IDLE]]` | End the cycle. A due, enabled heartbeat stages a fresh Instant cycle. IDLE creates an hourly schedule for a saved chat that has none. Existing paused and disabled schedules keep their settings. |
 

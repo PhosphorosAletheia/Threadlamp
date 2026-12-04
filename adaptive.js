@@ -56,6 +56,13 @@
     return {target, action, reminder, expired, omissions:reminder ? omissions + 1 : 0};
   }
 
+  const waitInstructions = [
+    "[[LOGIC:WAIT:<minutes>m]] — Use WAIT for an external operation still running or a tool cooldown. For a running operation, choose a whole number from 1 to 120 for the earliest useful check. Use 10 minutes if you cannot estimate. Threadlamp sends “Status” when the wait ends.",
+    "If a tool appears temporarily unavailable, retry once only if the operation is safe to repeat. If the call may have taken effect, check its status or result. Leave the operation alone while its outcome is uncertain. If you need the user's access or approval, request USER_INPUT.",
+    "If the retry or status check hits the same failure, end with [[LOGIC:WAIT:10m]]. On Status, make one safe check. If it still fails, end with [[LOGIC:WAIT:30m]]. If the check after 30 minutes fails, end with [[LOGIC:WAIT:60m]]. After each 60-minute wait, make one read-only availability check. If the tool is still unavailable, use the same 60-minute wait again.",
+    "In SUMMARY, record the last verified checkpoint and the check due next. On recovery, reset the failure count and resume from that checkpoint. Reserve higher reasoning effort for a concrete problem that needs deeper analysis."
+  ].join("\n\n");
+
   function instructions(available, upgrade) {
     const effortGuides = {
       INSTANT: "Use when you know the procedure and what result to expect. Examples include applying an agreed edit, running a named test, or checking a known value.",
@@ -71,11 +78,11 @@
       "Choose the ending that describes the task after this reply.",
       "[[LOGIC:IDLE]] — The cycle is complete or nothing is due now. Threadlamp sleeps until a scheduled heartbeat or a new user message. Saved chats default to an hourly heartbeat. Respect paused or disabled schedules. A new user message suspends heartbeat wakeups until IDLE again.",
       "[[LOGIC:USER_INPUT]] — You need the user to provide information or access, make a decision, give approval, or take an action. Ask the specific question and wait for the answer. Include short options if they help.",
-      "[[LOGIC:WAIT:<minutes>m]] — An external operation you already started is still running. Replace <minutes> with a whole number from 1 to 120 for the earliest useful check. Use 10 minutes if you cannot estimate. Threadlamp sends “Status” when the wait ends. Check the existing operation before considering a retry.",
+      waitInstructions,
       "[[LOGIC:CONTINUE]] — There is a concrete, authorized next step you can take now without help from the user.",
       "Choosing effort for a continuation\nStart in Instant. Independent heartbeat cycles also start in Instant. If another response is needed, choose its effort with one of the available endings below.\n" + levels,
       "Choose effort for the next concrete action. You can go directly to any available level as soon as the work calls for it. Use this turn to run a check, produce part of the deliverable, or rule out a cause. In the summary, say what changed or what you learned.",
-      "If you are about to repeat the previous turn, identify what new action or evidence would move the task forward. If this turn produced only a restated plan or the same inconclusive result and the blocker is reasoning, request a higher permitted level for that action now. At the highest available level, try a different approach that can settle the question. If progress needs the user's input, ask for the specific missing item. Use WAIT for an operation already running and IDLE when nothing is due.",
+      "If you are about to repeat the previous turn, identify what new action or evidence would move the task forward. If this turn produced only a restated plan or the same inconclusive result and the blocker is reasoning, request a higher permitted level for that action now. At the highest available level, try a different approach that can settle the question. If progress needs the user's input, ask for the specific missing item. Use WAIT for a running operation or tool cooldown and IDLE when nothing is due.",
       "Step down when a result makes the next action simpler. For example, once a test isolates the fault, a known fix and its regression check may be routine. Keep the current level if interpreting the result still takes judgment. To keep an elevated level, use its explicit tag again. One plain CONTINUE keeps it for one reply. A second consecutive plain CONTINUE returns to Instant.",
       "Keep the user's original scope, approvals, and holds. High is the maximum automatic effort. Effort settings and heartbeat messages grant no additional permissions. If the task needs more than the available effort, access, or quota allows, ask the user. Leave purchases and subscription changes to the user.",
       "Formatting the end of your reply\nPut exactly one [[LOGIC:SUMMARY: <summary>]] line immediately before the ending you chose. In up to 600 characters, say what you did or learned and any blocker or next step. If you request an effort level, briefly say what the next step needs. Describe the work without exposing private reasoning.",
@@ -122,7 +129,7 @@
     if (legacy.length === 1) return {selected:legacy[0][1], omissions:legacy[0][2].startsWith("Grace continuation.") ? 1 : 0};
     return {selected:"INSTANT", omissions:0};
   }
-  const api = {modes, protocol, parse, decide, instructions, context, previousAutomaticEffort};
+  const api = {modes, protocol, parse, decide, instructions, waitInstructions, context, previousAutomaticEffort};
   if (typeof module !== "undefined") module.exports = api;
   else globalThis.AdaptiveLogic = api;
 })();

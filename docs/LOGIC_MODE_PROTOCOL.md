@@ -1,6 +1,6 @@
 # Logic Mode protocol
 
-Threadlamp 1.24.9 beta 1 uses the adaptive-v1 protocol for new Logic Mode starts by default. In these chats, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. Automatic Logic Mode verifies the visible effort before sending. Owner-assisted sessions keep manual submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
+Threadlamp 1.24.10 beta 1 uses the adaptive-v1 protocol for new Logic Mode starts by default. In these chats, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. Automatic Logic Mode verifies the visible effort before sending. Owner-assisted sessions keep manual submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
 
 ## Activation and response format
 
@@ -13,7 +13,7 @@ personal details. An input request places BRIEF before SUMMARY.
 | Marker | State |
 | --- | --- |
 | `[[LOGIC:CONTINUE]]` | More authorized work is ready; Threadlamp can send the configured follow-up. |
-| `[[LOGIC:WAIT:15m]]` | An operation is running; request status after the specified delay. Use a whole number from 1 to 120 minutes. |
+| `[[LOGIC:WAIT:15m]]` | Request a status check after a running operation or tool cooldown. Use a whole number from 1 to 120 minutes. |
 | `[[LOGIC:IDLE]]` | The current cycle is complete; sleep until a heartbeat or new input. |
 | `[[LOGIC:USER_INPUT]]` | A human decision, information, or action is needed. |
 
@@ -33,7 +33,11 @@ The brief is a single plain-text line of at most 240 characters, with no bracket
 inside the summary. It may appear in a phone notification, so it should omit
 secrets and unnecessary private details.
 
-WAIT is for an operation already running. IDLE is for completed cycles or work
+For an apparent tool outage, the agent may retry once if safe. It checks any uncertain
+outcome before repeating the operation. Repeated failures use WAIT for 10, then 30,
+then 60 minutes. During a persistent outage, the agent makes one read-only availability
+check per hour. On recovery it resets the count and resumes from the last verified
+checkpoint. IDLE is for completed cycles or work
 that is not yet due. Follow-up messages, heartbeats, and markers do not grant
 additional authority or answer a pending approval request.
 

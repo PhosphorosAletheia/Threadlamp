@@ -120,7 +120,7 @@ function renderStatus(status) {
     const requestedWait = Number.isInteger(status?.waitMinutes)
       ? ` Requested wait: ${status.waitMinutes} minute${status.waitMinutes === 1 ? "" : "s"}.`
       : "";
-    statusDetail.textContent = `External operation running.${requestedWait} Status at ${scheduledTime} (${minutes}:${seconds} remaining).`;
+    statusDetail.textContent = `Waiting for the next check.${requestedWait} Status at ${scheduledTime} (${minutes}:${seconds} remaining).`;
   } else {
     statusDetail.textContent = status?.detail || "Ready.";
   }

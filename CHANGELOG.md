@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.10 beta 1
+
+- Logic Mode startup instructions now tell agents how to handle repeated tool failures with 10-, 30-, and 60-minute cooldowns and resume from the last verified checkpoint.
+
 ## 1.24.9 beta 1
 
 - Resume can restore automatic reasoning in an eligible saved chat whose latest reply requests a specific effort. It verifies the requested level and follows the existing reply without repeating startup.

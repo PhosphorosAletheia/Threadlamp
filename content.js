@@ -114,13 +114,12 @@ Before the SUMMARY line and this control marker, add exactly one plain-text line
 [[LOGIC:BRIEF: <brief>]]
 The text <brief> is a placeholder, not fixed text. For every USER_INPUT response, replace it with a new, response-specific summary of exactly what you are asking the user to provide, decide, or approve. State the actual subject and include short options when useful. Never output the literal text <brief>, never reuse an example as canned text, and never use a generic phrase such as "approval needed." Keep the generated brief to 240 characters or fewer and do not include line breaks, brackets, credentials, secrets, or unnecessary conversation details.
 
-${LOGIC_WAIT_FLAG}
-Use this only after you have started an external operation that is still running after your response ends. Replace <minutes> with a whole number from 1 through 120 representing the earliest useful time to check the operation again. Never output the literal <minutes> placeholder. Choose the duration based on the operation instead of always using the same value. If you are uncertain, use 10m. When the requested wait ends, the extension will send "Status" so you can check the operation again.
+${AdaptiveLogic.waitInstructions}
 
 Do not put the marker in a code block. Do not write anything after the marker. Always include exactly one final control marker. Begin or continue the current task now.
 
 ${LOGIC_IDLE_FLAG}
-Use this when the current work cycle is complete and there is no work due now. The extension will sleep until the next heartbeat. If this saved chat has no schedule, it creates an hourly heartbeat; explicitly paused or disabled schedules remain off. A new user message returns the chat to Logic Mode and suspends heartbeat wakeups until IDLE again. Do not keep working merely to fill time. Use WAIT only for an external operation already underway, and USER_INPUT when human input is required.
+Use this when the current work cycle is complete and there is no work due now. The extension will sleep until the next heartbeat. If this saved chat has no schedule, it creates an hourly heartbeat; explicitly paused or disabled schedules remain off. A new user message returns the chat to Logic Mode and suspends heartbeat wakeups until IDLE again. Do not keep working merely to fill time. Use WAIT for a running operation or tool cooldown, and USER_INPUT when human input is required.
 
 Immediately before the final control marker, include exactly one plain-text summary line:
 [[LOGIC:SUMMARY: <summary>]]
@@ -4573,7 +4572,7 @@ ${LOGIC_START_PROMPT}
           displayedSeconds = remainingSeconds;
           state.logicPhase = "waiting_external";
           setDetail(
-            `External operation running. ChatGPT requested ${formatWaitMinutes(waitMinutes)}. `
+            `ChatGPT requested a wait of ${formatWaitMinutes(waitMinutes)}. `
             + `Status at ${formatClockTime(deadline)} (${formatCountdown(remaining)} remaining)…`
           );
         }

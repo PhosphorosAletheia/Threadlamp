@@ -38,6 +38,11 @@ test("start and upgrade describe each outcome and list only available effort tag
     assert.doesNotMatch(prompt,/\[\[LOGIC:CONTINUE:HIGH\]\]/);
     assert.match(prompt,/1 to 120/);
     assert.match(prompt,/10 minutes/);
+    for (const minutes of [10, 30, 60]) {
+      const tag = "[[LOGIC:WAIT:" + minutes + "m]]";
+      assert.ok(prompt.includes(tag), tag);
+      assert.equal(policy.parse(tag).minutes, minutes);
+    }
     assert.match(prompt,/600 characters/);
     assert.match(prompt,/240 characters/);
   }
