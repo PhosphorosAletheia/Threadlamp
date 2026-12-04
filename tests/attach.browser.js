@@ -67,7 +67,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     await waitFor(()=>send({type:"AT_PING"}),"content loaded");
     const idleCycle=process.argv.includes("--idle-cycle");
     const disableDuringCycle = idleCycle && process.argv.includes("--disable-during-cycle");
-    const standardStart=idleCycle || process.argv.includes("--standard-start");
+    const qualifiedResume = process.argv.includes("--qualified-resume");
+    const standardStart=idleCycle || qualifiedResume || process.argv.includes("--standard-start");
     if (process.argv.includes("--automatic") || standardStart) {
       await evaluate(page, `(() => {
         document.querySelector('[data-testid=stop-button]').remove();
@@ -104,7 +105,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         const turn=(role,text)=>{const a=document.createElement("article");a.setAttribute("data-message-author-role",role);a.setAttribute("data-message-id",crypto.randomUUID());a.textContent=text;form.before(a)};
         send.type="button";send.onclick=()=>{window.sentModes.push(index);window.sentTexts.push(composer.value);turn("user",composer.value);composer.value="";
           if (${landing} && window.sentModes.length===1) history.replaceState(null,"",${JSON.stringify(savedUrl)});
-          const controls=${idleCycle} ? ["IDLE","IDLE"] : ["CONTINUE:MEDIUM","CONTINUE:HIGH","CONTINUE","CONTINUE","USER_INPUT"];
+          const controls=${qualifiedResume} ? ["USER_INPUT"] : ${idleCycle} ? ["IDLE","IDLE"] : ["CONTINUE:MEDIUM","CONTINUE:HIGH","CONTINUE","CONTINUE","USER_INPUT"];
           const flag=${process.argv.includes("--manual-takeover") || process.argv.includes("--reload-countdown")} && window.sentModes.length===2 ? "USER_INPUT" : controls[window.sentModes.length-1];
           const reply=()=>turn("assistant","Fixture complete.\\n[[LOGIC:SUMMARY: Test step complete.]]\\n[[LOGIC:"+flag+"]]");
           if (${disableDuringCycle} && window.sentTexts.length===1) window.finishFirstTurn=reply; else setTimeout(reply,200);
@@ -188,6 +189,22 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
         })`);
       }
       const startAt=Date.now();
+      if (qualifiedResume) {
+        await evaluate(page,`document.querySelector("[data-message-author-role=assistant]").textContent="First reply complete.\\n[[LOGIC:CONTINUE:MEDIUM]]"`);
+        const status = await send({type:"RESUME_LOGIC",message:"Continue",limit:10});
+        assert.equal(status.running,true);
+        const settled = await waitFor(async () => {
+          const snap = await send({type:"DB_SNAPSHOT"});
+          return (snap.error || snap.logicPhase === "waiting_user") && snap;
+        }, "first resumed follow-up", 45000);
+        assert.equal(settled.error,false,settled.detail);
+        assert.deepEqual(await evaluate(page,"window.sentModes"),[1]);
+        const [followup] = await evaluate(page,"window.sentTexts");
+        assert.match(followup,/^Continue\b/);
+        assert.match(followup,/Threadlamp confirmed Medium effort/);
+        assert.equal((await evaluate(w.sessionId,"AdaptiveWorker.read()")).sessions.filter(s=>s.automatic && s.tabId===tabId).length,1);
+        console.log("Resume selected Medium for the existing reply, sent one follow-up, and held at USER_INPUT."); return;
+      }
       if (standardStart && process.argv.includes("--dashboard-start")) await ui("document.querySelector('#run-form [data-action=start_logic]').click()");
       else if (standardStart) {
         const started=await send({type:"START_LOGIC",message:"Continue",limit:10});

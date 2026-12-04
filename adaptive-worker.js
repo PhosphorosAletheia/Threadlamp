@@ -224,7 +224,7 @@
       check(new URL(tab.url).pathname===new URL(request.url).pathname && new URL(tab.url).origin===new URL(request.url).origin,"Page changed.");
       if (request.type==="AD_START_LOGIC") {
         const target={url:tab.url.split(/[?#]/)[0],tabId:tab.id,instanceId:request.instanceId,revision:request.revision};
-        await HeartbeatScheduler.coordinateAdaptive(()=>changeLocked({target,payload:{op:"automatic"}},DashboardWorker.verifyTarget,true));
+        await HeartbeatScheduler.coordinateAdaptive(()=>changeLocked({target,payload:{op:"automatic",resumeEffort:request.resumeEffort}},DashboardWorker.verifyTarget,true));
         return {ok:true};
       }
       return {ok:true,...await permission(tab.url,tab.id)};
@@ -271,7 +271,11 @@
       } else if (op === "automatic") {
         check((standardStart || identity.chat && db.enabled) && !globalHold(db.resource), "Enable adaptive reasoning and select a saved chat.");
         if (standardStart) {
-          check(!s && chatPolicy(db,t.url,t.tabId).enrollOnStart && snap.running && snap.mode==="logic" && snap.logicPhase==="starting",
+          const ready = payload.resumeEffort
+            ? identity.chat && snap.logicPhase === "resuming" && snap.resumeEffort === payload.resumeEffort
+              && allowed(db).includes(payload.resumeEffort) && !snap.generating && !snap.hasDraft
+            : snap.logicPhase === "starting";
+          check(!s && chatPolicy(db,t.url,t.tabId).enrollOnStart && snap.running && snap.mode==="logic" && ready,
             "The chat changed or already has a reasoning session. Review its state before starting.");
         }
         if (s?.automatic) {

@@ -80,6 +80,7 @@ function fixture() {
     listeners=[];
     context=vm.createContext({crypto:webcrypto,URL,Date:Clock,initializationPromise:Promise.resolve(),isChatGptUrl:url=>new URL(url).origin==="https://chatgpt.com",isTrustedChatSender:async sender=>sender.url===target.url,chrome:{alarms:{clear:async()=>{},create:async()=>{},onAlarm:{addListener(){}}},tabs:{query:async()=>[],get:async id=>({id,url:target.url})},storage:{local},runtime:{onStartup:{addListener(){}},onInstalled:{addListener(){}},getManifest:()=>({version:"1.22.0"}),onMessage:{addListener:fn=>listeners.push(fn)}}}});
     for(const f of ["heartbeat.js","heartbeat-worker.js","queue-worker.js","adaptive.js","adaptive-worker.js"]) vm.runInContext(source(f),context,{filename:f});
+    context.DashboardWorker = {verifyTarget:async () => snap};
   }
   restart();
   const read=()=>context.AdaptiveWorker.read(), key=()=>context.AdaptiveQueue.identity(target.url,target.tabId).key;
@@ -90,16 +91,30 @@ function fixture() {
   const current=async()=>(await read()).sessions.find(s=>s.key===key());
   const output=text=>act("output",{text});
   const submit=async(mode)=>{const r=await act("prepare",{observed:mode});await act("delivered");return r.prepared;};
-  function report(receipt,level,tabId=target.tabId) {
-    const request={type:"AD_EFFORT_SENT",receipt,level,url:target.url};
+  function pageRequest(request, tabId=target.tabId) {
     const sender={frameId:0,url:target.url,tab:{url:target.url,id:tabId}};
     return new Promise((resolve,reject)=>{
       if (!listeners.some(fn=>fn(request,sender,resolve)===true)) reject(Error("Missing listener"));
     });
   }
-  return {report,permission:(url=target.url,tabId=target.tabId)=>context.AdaptiveWorker.permission(url,tabId),
+  const report = (receipt, level, tabId) => pageRequest({type:"AD_EFFORT_SENT",receipt,level,url:target.url},tabId);
+  return {pageRequest,report,permission:(url=target.url,tabId=target.tabId)=>context.AdaptiveWorker.permission(url,tabId),
     transfer:(rollover,tab)=>context.AdaptiveWorker.transferAutomatic(rollover,tab),diagnostics:()=>context.AdaptiveWorker.diagnostics(),scheduled:(schedule,slot)=>context.AdaptiveWorker.scheduled(schedule,slot),backup:()=>context.AdaptiveWorker.backup(),act,read,key,snap,target,restart,settings,current,output,submit,store:()=>store,advance:ms=>now+=ms,fail:b=>failWrite=b};
 }
+test("qualified Resume requires a completed matching reply, an eligible saved chat and available effort",async()=>{
+  for (const scenario of ["eligible","edited","draft","generating","held","opted-out","unavailable","landing"]) {
+    const f=fixture();
+    if (scenario === "held") await f.settings({resource:"paused"});
+    if (scenario === "unavailable") await f.settings({resource:"instant"});
+    if (scenario === "opted-out") { await f.settings(); await f.act("automatic"); await f.act("disable_automatic"); }
+    if (scenario === "landing") f.target.url=address();
+    Object.assign(f.snap,{mode:"logic",running:true,logicPhase:"resuming",resumeEffort:scenario==="edited" ? null : "MEDIUM",
+      hasDraft:scenario==="draft",generating:scenario==="generating"});
+    const result=await f.pageRequest({type:"AD_START_LOGIC",...f.target,resumeEffort:"MEDIUM"});
+    assert.equal(result.ok,scenario==="eligible",scenario);
+    assert.equal((await f.permission()).automatic,scenario==="eligible",scenario);
+  }
+});
 test("automatic observations are scoped to the owner and retrying a receipt after restart counts it once",async()=>{
   const f=fixture();await f.settings();await f.act("automatic");
   const receipt=webcrypto.randomUUID(), revision=(await f.read()).revision;

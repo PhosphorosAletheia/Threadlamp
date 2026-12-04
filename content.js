@@ -1415,10 +1415,15 @@ ${LOGIC_START_PROMPT}
     const generating = isGenerating();
     const draft = Boolean(composerText(composer));
     const user = latestMessageSnapshot("user");
+    let resumeEffort = null;
+    if (state.logicPhase === "resuming" && user.element && composer && !draft && !generating) {
+      const assistant = latestMessageSnapshot("assistant");
+      if (elementComesAfter(assistant.element, user.element)) resumeEffort = AdaptiveLogic.parse(assistant.text).mode || null;
+    }
     const fingerprint = JSON.stringify([window.location.href, state.runId, state.running, state.mode,
       state.logicPhase, state.paused, state.error, state.count, state.limit, state.message,
       state.rolloverEnabled, state.homeAssistantRequestId, queuedPrompts, Boolean(queuedPromptInFlight),
-      draft, generating, Boolean(composer), user.text]);
+      draft, generating, Boolean(composer), user.text, resumeEffort]);
     if (fingerprint !== dashboardFingerprint || dashboardUser !== user.element) {
       dashboardRevision += 1; dashboardFingerprint = fingerprint; dashboardUser = user.element;
     }
@@ -1430,7 +1435,7 @@ ${LOGIC_START_PROMPT}
     const control = findThinkingControl(composer,isVisible);
     const selectedEffort = control?.getAttribute("aria-expanded")==="true"
       ? sampleEffortPicker(modelMenu(control))?.mode || "" : pickerEffortLabel(control);
-    return { ...publicStatus(), sendCountdown:sendCountdown(), selectedEffort, contentVersion:controllerVersion, projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
+    return { ...publicStatus(), sendCountdown:sendCountdown(), selectedEffort, resumeEffort, contentVersion:controllerVersion, projectTitle: dashboardProjectTitle(), url: window.location.href.split(/[?#]/)[0], instanceId: heartbeatInstanceId,
       revision: String(dashboardRevision), message: state.message || "Continue", limit: state.limit || 5,
       queueReady: queueStore.loaded && !queueStore.error, hasDraft: draft, generating, queuedPrompt: queuedPrompts[0]?.url === window.location.href ? queuedPrompts[0].text : "", queueNote: queuedPromptNote,
       queuedPrompts: queuedPrompts.filter(item => item.url === window.location.href).map(({id, text, held}) => ({id, text, held:!!held, preparing: queuedPromptInFlight?.id === id})),
@@ -4684,16 +4689,21 @@ ${LOGIC_START_PROMPT}
       }
       await dispatchPolicy.ready;
       requireLegacyDispatch();
-      if (explicitStart && dispatchPolicy.permit?.enrollOnStart) {
+      if ((explicitStart || resume === "manual") && dispatchPolicy.permit?.enrollOnStart) {
         await queueStore.ready;
-        const url=window.location.href, target=dashboardSnapshot();
         if (!state.running || state.runId!==runId || state.paused || chatIdentity()!==runOwnership.identity) return;
-        const result=await chrome.runtime.sendMessage({type:"AD_START_LOGIC",url,instanceId:target.instanceId,revision:target.revision});
-        if (!result?.ok) throw new Error(result?.error || "Could not enable automatic reasoning for this chat.");
-        await dispatchPolicy.ready;
-        if (!state.running || state.runId!==runId) return;
-        if (window.location.href!==url || !dispatchPolicy.permit?.automatic) throw new Error("The chat changed before automatic reasoning was ready.");
-        requireLegacyDispatch();
+        const url = window.location.href, target = dashboardSnapshot();
+        // An interrupted rollover can leave the protocol installed in the
+        // conversation before the destination receives its reasoning settings.
+        if (explicitStart || target.resumeEffort && /\/c\/(?!local-chatgpt)[^/]+\/?$/i.test(window.location.pathname)) {
+          const result = await chrome.runtime.sendMessage({type:"AD_START_LOGIC",url,
+            instanceId:target.instanceId,revision:target.revision,resumeEffort:target.resumeEffort});
+          if (!result?.ok) throw new Error(result?.error || "Could not enable automatic reasoning for this chat.");
+          await dispatchPolicy.ready;
+          if (!state.running || state.runId!==runId) return;
+          if (window.location.href!==url || !dispatchPolicy.permit?.automatic) throw new Error("The chat changed before automatic reasoning was ready.");
+          requireLegacyDispatch();
+        }
       }
       runOwnership.automatic = automaticEffort();
       if (explicitStart && runOwnership.automatic && pendingUserInputResponse())

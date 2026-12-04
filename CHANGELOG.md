@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.9 beta 1
+
+- Resume can restore automatic reasoning in an eligible saved chat whose latest reply requests a specific effort. It verifies the requested level and follows the existing reply without repeating startup.
+
 ## 1.24.8 beta 1
 
 - When a background tab first sees a saved project chat after its first reply, Logic Mode can verify the posted continuation against the active handoff and process the reply.
