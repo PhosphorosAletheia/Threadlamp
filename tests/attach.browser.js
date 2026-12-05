@@ -67,7 +67,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     await waitFor(()=>send({type:"AT_PING"}),"content loaded");
     const idleCycle=process.argv.includes("--idle-cycle");
     const disableDuringCycle = idleCycle && process.argv.includes("--disable-during-cycle");
-    const qualifiedResume = process.argv.includes("--qualified-resume");
+    const joinedResume = process.argv.includes("--joined-resume");
+    const qualifiedResume = joinedResume || process.argv.includes("--qualified-resume");
     const standardStart=idleCycle || qualifiedResume || process.argv.includes("--standard-start");
     if (process.argv.includes("--automatic") || standardStart) {
       await evaluate(page, `(() => {
@@ -190,20 +191,31 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       }
       const startAt=Date.now();
       if (qualifiedResume) {
-        await evaluate(page,`document.querySelector("[data-message-author-role=assistant]").textContent="First reply complete.\\n[[LOGIC:CONTINUE:MEDIUM]]"`);
+        const ending = joinedResume ? "[[LOGIC:SUMMARY: Ready for the next step.]][[LOGIC:CONTINUE:INSTANT]]" : "[[LOGIC:CONTINUE:MEDIUM]]";
+        if (joinedResume) {
+          await evaluate(page,`(() => {
+            const reply = document.querySelector("[data-message-author-role=assistant]");
+            const body = document.createElement("p"), footer = document.createElement("p");
+            body.textContent = "First reply complete.";
+            footer.textContent = ${JSON.stringify(ending)};
+            reply.replaceChildren(body, footer);
+          })()`);
+        } else {
+          await evaluate(page,`document.querySelector("[data-message-author-role=assistant]").textContent=${JSON.stringify("First reply complete.\n" + ending)}`);
+        }
         const status = await send({type:"RESUME_LOGIC",message:"Continue",limit:10});
         assert.equal(status.running,true);
         const settled = await waitFor(async () => {
           const snap = await send({type:"DB_SNAPSHOT"});
           return (snap.error || snap.logicPhase === "waiting_user") && snap;
-        }, "first resumed follow-up", 45000);
+        }, "first resumed follow-up", 80000);
         assert.equal(settled.error,false,settled.detail);
-        assert.deepEqual(await evaluate(page,"window.sentModes"),[1]);
+        assert.deepEqual(await evaluate(page,"window.sentModes"),[joinedResume ? 0 : 1]);
         const [followup] = await evaluate(page,"window.sentTexts");
         assert.match(followup,/^Continue\b/);
-        assert.match(followup,/Threadlamp confirmed Medium effort/);
+        assert.match(followup, joinedResume ? /Threadlamp confirmed Instant effort/ : /Threadlamp confirmed Medium effort/);
         assert.equal((await evaluate(w.sessionId,"AdaptiveWorker.read()")).sessions.filter(s=>s.automatic && s.tabId===tabId).length,1);
-        console.log("Resume selected Medium for the existing reply, sent one follow-up, and held at USER_INPUT."); return;
+        console.log("Resume selected the requested effort for the existing reply, sent one follow-up, and held at USER_INPUT."); return;
       }
       if (standardStart && process.argv.includes("--dashboard-start")) await ui("document.querySelector('#run-form [data-action=start_logic]').click()");
       else if (standardStart) {

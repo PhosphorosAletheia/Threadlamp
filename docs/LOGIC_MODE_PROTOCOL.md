@@ -1,6 +1,6 @@
 # Logic Mode protocol
 
-Threadlamp 1.24.10 beta 1 uses the adaptive-v1 protocol for new Logic Mode starts by default. In these chats, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. Automatic Logic Mode verifies the visible effort before sending. Owner-assisted sessions keep manual submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
+Threadlamp 1.24.11 beta 1 uses the adaptive-v1 protocol for new Logic Mode starts by default. In these chats, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. Automatic Logic Mode verifies the visible effort before sending. Owner-assisted sessions keep manual submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
 
 ## Activation and response format
 
@@ -19,6 +19,8 @@ personal details. An input request places BRIEF before SUMMARY.
 
 SUMMARY is dashboard text, not a control flag. Threadlamp reads it locally without
 a provider call. A missing or invalid summary does not change the ending flag.
+
+Threadlamp also recognizes adjacent ending tags when the line break between SUMMARY and the final control is missing.
 
 An input request has this form:
 

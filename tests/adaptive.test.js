@@ -29,6 +29,20 @@ test("only one completed, unfenced, standalone control is actionable",()=>{
   assert.ok(!policy.instructions(["INSTANT"],true).includes("[[LOGIC:CONTINUE:HIGH]]"));
 });
 
+test("joined metadata and a final control retain their separate-line meaning", () => {
+  const summary = "[[LOGIC:SUMMARY: Finished the current step.]]";
+  for (const control of ["CONTINUE:INSTANT", "CONTINUE:MEDIUM", "CONTINUE:HIGH", "WAIT:10m", "IDLE", "USER_INPUT"]) {
+    const tags = control === "USER_INPUT" ? ["[[LOGIC:BRIEF: Choose a format.]]", summary] : [summary];
+    tags.push("[[LOGIC:" + control + "]]");
+    assert.deepEqual(policy.parse(tags.join("")), policy.parse(tags.join("\n")));
+  }
+  const joined = summary + "[[LOGIC:CONTINUE:INSTANT]]";
+  for (const text of ["Example: " + joined, "~~~\n" + joined + "\n~~~", joined + "\nMore",
+    joined + "[[LOGIC:IDLE]]", joined + "\n[[LOGIC:IDLE]]"]) {
+    assert.equal(policy.parse(text).kind, "invalid", text);
+  }
+});
+
 test("start and upgrade describe each outcome and list only available effort tags", () => {
   for (const upgrade of [false,true]) {
     const prompt = policy.instructions(["INSTANT","MEDIUM"],upgrade);

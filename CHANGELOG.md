@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.11 beta 1
+
+- Resume recognizes a final Logic control immediately after a SUMMARY tag on the same line and honors its requested effort.
+
 ## 1.24.10 beta 1
 
 - Logic Mode startup instructions now tell agents how to handle repeated tool failures with 10-, 30-, and 60-minute cooldowns and resume from the last verified checkpoint.

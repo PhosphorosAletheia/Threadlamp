@@ -54,7 +54,7 @@
   }
 
   function extract(output, flag) {
-    const lines = output.trim().split(/\r?\n/).filter(line => line.trim());
+    const lines = AdaptiveLogic.separateEndingTags(output).trim().split(/\r?\n/).filter(line => line.trim());
     const end = lines.pop()?.trim(), summary = lines.pop()?.trim();
     const control = /^\[\[LOGIC:CONTINUE:(?:INSTANT|MEDIUM|HIGH)\]\]$/.test(end) ? "[[LOGIC:CONTINUE]]" : end;
     const match = control?.match(/^\[\[LOGIC:(CONTINUE|USER_INPUT|IDLE|WAIT(?::[^\r\n\[\]]+)?)\]\]$/i);

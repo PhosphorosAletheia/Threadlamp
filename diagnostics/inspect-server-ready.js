@@ -148,6 +148,16 @@
           clone.querySelectorAll("br").forEach((node) => node.replaceWith("\n"));
           clone.querySelectorAll("p, div, li, blockquote, pre, h1, h2, h3, h4, h5, h6")
             .forEach((node) => { node.prepend("\n"); node.append("\n"); });
+        } else if (clone.textContent.includes("[[LOGIC:")) {
+          // The detached clone loses paragraph and BR boundaries. Keep the
+          // start of visible Logic lines distinct from preceding narrative.
+          for (const node of clone.querySelectorAll("p, div, br")) {
+            const line = node.tagName === "BR" ? node.nextSibling : node;
+            if (!line?.textContent.startsWith("[[LOGIC:") || node.closest("pre, code, blockquote")
+              || line.matches?.("pre, code, blockquote") || line.querySelector?.("pre, code, blockquote")) continue;
+            if (node.tagName === "BR") node.replaceWith("\n");
+            else node.prepend("\n");
+          }
         }
         return (clone.textContent || "").trim();
       })

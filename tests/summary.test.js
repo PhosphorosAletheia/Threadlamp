@@ -72,6 +72,8 @@ test("Logic summaries are local, bounded, deduplicated and independent of provid
   assert.equal(h.summary().last.text,"Paragraph spacing.");
   await h.dispatch({...completion("adaptive","[[LOGIC:SUMMARY: Picker follow-up.]]\n\n[[LOGIC:CONTINUE:MEDIUM]]"),flag:"continue"},sender(h));
   assert.equal(h.summary().last.text,"Picker follow-up.");
+  await h.dispatch({...completion("joined","[[LOGIC:SUMMARY: Saved checkpoint.]][[LOGIC:CONTINUE:INSTANT]]"),flag:"continue"},sender(h));
+  assert.equal(h.summary().last.text,"Saved checkpoint.");
   await h.dispatch({type:"SUM_CLEAR"});
   assert.equal(h.summary(), undefined);
   assert.equal(h.calls.length, 0);

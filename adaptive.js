@@ -6,10 +6,18 @@
   const protocol = "adaptive-v1";
   const marker = mode => "[[LOGIC:CONTINUE:" + mode + "]]";
 
+  // A rendered reply can place adjacent ending tags on the same physical line.
+  // Only restore boundaries after a complete metadata tag at the start of a line.
+  function separateEndingTags(text) {
+    return text
+      .replace(/^(\[\[LOGIC:BRIEF: [^\[\]\r\n]{1,240}\]\])[ \t]*(?=\[\[LOGIC:(?:SUMMARY:|USER_INPUT\]\]))/gm, "$1\n")
+      .replace(/^(\[\[LOGIC:SUMMARY: [^\[\]\r\n]{1,600}\]\])[ \t]*(?=\[\[LOGIC:)/gm, "$1\n");
+  }
+
   function parse(text) {
     const invalid = {kind:"invalid"};
     if (typeof text !== "string" || text.length > 100000) return invalid;
-    const lines = text.replace(/\r\n?/g, "\n").trimEnd().split("\n");
+    const lines = separateEndingTags(text).replace(/\r\n?/g, "\n").trimEnd().split("\n");
     let fence = "", index = -1, summaries = 0;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trimEnd();
@@ -129,7 +137,7 @@
     if (legacy.length === 1) return {selected:legacy[0][1], omissions:legacy[0][2].startsWith("Grace continuation.") ? 1 : 0};
     return {selected:"INSTANT", omissions:0};
   }
-  const api = {modes, protocol, parse, decide, instructions, waitInstructions, context, previousAutomaticEffort};
+  const api = {modes, protocol, separateEndingTags, parse, decide, instructions, waitInstructions, context, previousAutomaticEffort};
   if (typeof module !== "undefined") module.exports = api;
   else globalThis.AdaptiveLogic = api;
 })();
