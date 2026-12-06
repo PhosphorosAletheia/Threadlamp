@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.12 beta 1
+
+- Logic Mode now encourages agents to keep Medium or High through implementation and verification. Follow-ups show how to renew the confirmed level, and existing chats retain their effort history.
+
 ## 1.24.11 beta 1
 
 - Resume recognizes a final Logic control immediately after a SUMMARY tag on the same line and honors its requested effort.

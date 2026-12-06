@@ -34,16 +34,16 @@ One prepared submission can be outstanding across the profile. This prevents two
 
 End the completed reply with one exact control on its own line. Put a single `[[LOGIC:SUMMARY: …]]` line of up to 600 characters immediately before it. Give an operational reason for an effort change. For USER_INPUT, place a `[[LOGIC:BRIEF: …]]` line of up to 240 characters before SUMMARY. An invalid or absent summary leaves the control actionable. Multiple operative controls, trailing prose or an unsupported suffix hold the request for review.
 
-Use **Instant** when the action and its expected result are known. Use **Medium** when the next step requires a choice, such as designing a test to distinguish two causes. Use **High** when evidence conflicts or a focused test leaves several interacting causes unresolved. An agent can request any permitted level directly.
+Use **Instant** for routine work with a clear way to verify the result. Use **Medium** when the next step requires a choice, such as designing a test to distinguish two causes. Use **High** when evidence conflicts or a focused test leaves several interacting causes unresolved. An agent can request any permitted level directly.
 
-For example, if a test fails twice with the same result, a third identical run adds little. In Medium, the agent might compare the two environments. If their configuration agrees but the results still conflict, High may help isolate the interaction. Once the cause is known, rerunning the corrected test can use Instant:
+For example, if a test fails twice with the same result, a third identical run adds little. In Medium, the agent might compare the two environments. If their configuration agrees but the results still conflict, High may help isolate the interaction. Keep High while applying and verifying the fix, even if running the test itself is easy.
 
 ```text
-[[LOGIC:SUMMARY: The two test environments used different configuration files. Rerun the corrected fixture in Instant.]]
-[[LOGIC:CONTINUE:INSTANT]]
+[[LOGIC:SUMMARY: The two test environments used different configuration files. I corrected the fixture and need to verify it in both environments.]]
+[[LOGIC:CONTINUE:HIGH]]
 ```
 
-A normal follow-up carries the configured message, the confirmed effort, and a short cue about escalating or stepping down. The agent chooses its ending according to the work. A reminder or expiry adds one sentence when applicable. Any queued instruction follows the effort note. A mode observation consumes no follow-up. The dashboard commits the count and removes the reserved queue head when you verify delivery.
+A normal follow-up carries the configured message, the confirmed effort, and a reminder to do the work and check the result. Medium and High confirmations show the exact renewal tag. Lower effort once the current outcome is verified and only routine work remains. The agent chooses its ending according to the work. A reminder or expiry adds one sentence when applicable. Any queued instruction follows the effort note. A mode observation consumes no follow-up. The dashboard commits the count and removes the reserved queue head when you verify delivery.
 
 ## Recovery, handoff and rollback
 

@@ -50,6 +50,7 @@ test("start and upgrade describe each outcome and list only available effort tag
       assert.ok(prompt.includes("[[LOGIC:"+tag+"]]"), tag);
     }
     assert.doesNotMatch(prompt,/\[\[LOGIC:CONTINUE:HIGH\]\]/);
+    assert.match(prompt,/Keep Medium or High through implementation and verification/);
     assert.match(prompt,/1 to 120/);
     assert.match(prompt,/10 minutes/);
     for (const minutes of [10, 30, 60]) {
@@ -60,6 +61,25 @@ test("start and upgrade describe each outcome and list only available effort tag
     assert.match(prompt,/600 characters/);
     assert.match(prompt,/240 characters/);
   }
+});
+
+test("confirmation messages encourage verified work and explicit renewal", () => {
+  for (const automatic of [true,false]) {
+    assert.match(policy.context({target:"INSTANT"},automatic), /request a higher available level now/);
+    for (const target of ["MEDIUM","HIGH"]) {
+      const note = policy.context({target},automatic);
+      assert.ok(note.includes("renew " + (target === "HIGH" ? "High" : "Medium") + " with [[LOGIC:CONTINUE:" + target + "]]"));
+      assert.match(note,/finish or verify this work/);
+      assert.doesNotMatch(note,/Step down|Use Instant/);
+    }
+  }
+});
+
+test("pre-update confirmations still preserve elevated effort and omissions", () => {
+  const medium = "Threadlamp confirmed Medium effort for this reply. If a focused check leaves conflicting evidence, request High if available. Use Instant once the remaining steps are routine.";
+  const high = "Threadlamp confirmed High effort for this reply. Another plain CONTINUE will return effort to Instant. Use the evidence to resolve the open question. Step down once the next action is straightforward.";
+  assert.deepEqual(policy.previousAutomaticEffort("Continue\n\n"+medium), {selected:"MEDIUM",omissions:0});
+  assert.deepEqual(policy.previousAutomaticEffort("Status\n\n"+high), {selected:"HIGH",omissions:1});
 });
 
 test("ordinary effort notes describe this reply and preserve renewal history across updates", () => {

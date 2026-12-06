@@ -73,8 +73,8 @@
 
   function instructions(available, upgrade) {
     const effortGuides = {
-      INSTANT: "Use when you know the procedure and what result to expect. Examples include applying an agreed edit, running a named test, or checking a known value.",
-      MEDIUM: "Use when the next action takes judgment. Examples include choosing a test that distinguishes two causes, comparing sources to answer an open question, or adapting a plan to new evidence.",
+      INSTANT: "Use for routine work with a known procedure and a clear way to verify the result.",
+      MEDIUM: "Use when completing or verifying the work takes judgment. Examples include choosing a test that distinguishes two causes, comparing sources to answer an open question, or adapting a plan to new evidence.",
       HIGH: "Use when several constraints interact, evidence conflicts, or a focused diagnostic attempt still leaves the cause unclear. Identify what could distinguish the remaining explanations."
     };
     const levels = available.map(mode => marker(mode) + " — " + effortGuides[mode]).join("\n");
@@ -89,9 +89,9 @@
       waitInstructions,
       "[[LOGIC:CONTINUE]] — There is a concrete, authorized next step you can take now without help from the user.",
       "Choosing effort for a continuation\nStart in Instant. Independent heartbeat cycles also start in Instant. If another response is needed, choose its effort with one of the available endings below.\n" + levels,
-      "Choose effort for the next concrete action. You can go directly to any available level as soon as the work calls for it. Use this turn to run a check, produce part of the deliverable, or rule out a cause. In the summary, say what changed or what you learned.",
+      "Choose effort for the outcome you need to achieve and verify. You can go directly to any available level. Do as much authorized work as you can this turn. When a check finishes, use its result to keep working. Report what changed and how you verified it.",
       "If you are about to repeat the previous turn, identify what new action or evidence would move the task forward. If this turn produced only a restated plan or the same inconclusive result and the blocker is reasoning, request a higher permitted level for that action now. At the highest available level, try a different approach that can settle the question. If progress needs the user's input, ask for the specific missing item. Use WAIT for a running operation or tool cooldown and IDLE when nothing is due.",
-      "Step down when a result makes the next action simpler. For example, once a test isolates the fault, a known fix and its regression check may be routine. Keep the current level if interpreting the result still takes judgment. To keep an elevated level, use its explicit tag again. One plain CONTINUE keeps it for one reply. A second consecutive plain CONTINUE returns to Instant.",
+      "Keep Medium or High through implementation and verification, even when an individual step is easy. Lower effort only after you verify the current outcome and the remaining work is routine. If more work is ready, repeat the explicit effort tag to keep your level. One plain CONTINUE keeps it for one reply. A second consecutive plain CONTINUE returns to Instant.",
       "Keep the user's original scope, approvals, and holds. High is the maximum automatic effort. Effort settings and heartbeat messages grant no additional permissions. If the task needs more than the available effort, access, or quota allows, ask the user. Leave purchases and subscription changes to the user.",
       "Formatting the end of your reply\nPut exactly one [[LOGIC:SUMMARY: <summary>]] line immediately before the ending you chose. In up to 600 characters, say what you did or learned and any blocker or next step. If you request an effort level, briefly say what the next step needs. Describe the work without exposing private reasoning.",
       "For USER_INPUT only, put [[LOGIC:BRIEF: <brief>]] immediately before SUMMARY. In up to 240 characters, say exactly what the user needs to decide, provide, or do. Write a fresh brief for this request.",
@@ -109,10 +109,17 @@
     return note;
   }
 
-  const effortHints = {
+  // Match confirmations already posted by versions 1.24.3 through 1.24.11.
+  const previousHints = {
     INSTANT: "If a routine step stalls, request higher effort for a specific diagnostic step if available.",
     MEDIUM: "If a focused check leaves conflicting evidence, request High if available. Use Instant once the remaining steps are routine.",
     HIGH: "Use the evidence to resolve the open question. Step down once the next action is straightforward."
+  };
+
+  const effortHints = {
+    INSTANT: "Carry out the work and check the result. If progress or verification needs deeper reasoning, request a higher available level now.",
+    MEDIUM: "Work through the task and verify the result. If you need another turn to finish or verify this work, renew Medium with " + marker("MEDIUM") + " even when the next step is easy. If a difficult issue remains unresolved, request High if available.",
+    HIGH: "Resolve the open issue, apply the solution and verify the result. If you need another turn to finish or verify this work, renew High with " + marker("HIGH") + " even when the next step is easy."
   };
 
   function context(p, automatic = false) {
@@ -125,9 +132,9 @@
     const ending = beforeExtras.trimEnd().replace(/\s+/g, " ");
     for (const selected of modes) {
       for (const variant of [{}, {reminder:true}, {expired:true}]) {
-        // Existing conversations can still end in the shorter confirmation from 1.24.2.
         const prior = {target:selected, ...variant};
-        for (const note of [context(prior, true), effortConfirmation(prior, true)]) {
+        const confirmation = effortConfirmation(prior, true);
+        for (const note of [context(prior, true), confirmation + " " + previousHints[selected], confirmation]) {
           if (ending === note || ending.endsWith(" " + note)) return {selected, omissions:variant.reminder ? 1 : 0};
         }
       }
