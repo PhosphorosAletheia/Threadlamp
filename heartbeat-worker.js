@@ -157,7 +157,7 @@
     await chrome.alarms.clear(PREFIX + id);
     let result;
     try {
-      result = await send(tab.id, { type: "HEARTBEAT_WAKE", schedule: { ...record, phase: previousPhase }, attemptId, scheduledFor });
+      result = await send(tab.id, { type: "HEARTBEAT_WAKE", schedule: { ...record, prompt: Heartbeat.promptForDelivery(record.prompt), phase: previousPhase }, attemptId, scheduledFor });
     } catch (error) {
       await block(records, record, `${error.message} Delivery is uncertain; inspect the chat before resuming.`);
       return { ok: false, error: record.detail };

@@ -51,6 +51,7 @@ test("start and upgrade describe each outcome and list only available effort tag
     }
     assert.doesNotMatch(prompt,/\[\[LOGIC:CONTINUE:HIGH\]\]/);
     assert.match(prompt,/Keep Medium or High through implementation and verification/);
+    assert.doesNotMatch(prompt,/Threadlamp|automat|extension|heartbeat/i);
     assert.match(prompt,/1 to 120/);
     assert.match(prompt,/10 minutes/);
     for (const minutes of [10, 30, 60]) {
@@ -64,14 +65,12 @@ test("start and upgrade describe each outcome and list only available effort tag
 });
 
 test("confirmation messages encourage verified work and explicit renewal", () => {
-  for (const automatic of [true,false]) {
-    assert.match(policy.context({target:"INSTANT"},automatic), /request a higher available level now/);
-    for (const target of ["MEDIUM","HIGH"]) {
-      const note = policy.context({target},automatic);
-      assert.ok(note.includes("renew " + (target === "HIGH" ? "High" : "Medium") + " with [[LOGIC:CONTINUE:" + target + "]]"));
-      assert.match(note,/finish or verify this work/);
-      assert.doesNotMatch(note,/Step down|Use Instant/);
-    }
+  assert.match(policy.context({target:"INSTANT"}), /request a higher available level now/);
+  for (const target of ["MEDIUM","HIGH"]) {
+    const note = policy.context({target});
+    assert.ok(note.includes("renew " + (target === "HIGH" ? "High" : "Medium") + " with [[LOGIC:CONTINUE:" + target + "]]"));
+    assert.match(note,/finish or verify this work/);
+    assert.doesNotMatch(note,/Step down|Use Instant/);
   }
 });
 
@@ -83,20 +82,22 @@ test("pre-update confirmations still preserve elevated effort and omissions", ()
 });
 
 test("ordinary effort notes describe this reply and preserve renewal history across updates", () => {
-  const normal = policy.context({target:"MEDIUM"},true);
-  assert.match(normal, /^Threadlamp confirmed Medium effort for this reply\./);
+  const normal = policy.context({target:"MEDIUM"});
+  assert.match(normal, /^Confirmed Medium effort for this reply\./);
   for (const selected of policy.modes) {
     const prefix = "Threadlamp confirmed " + selected[0] + selected.slice(1).toLowerCase() + " effort for this reply.";
     for (const [variant, tail, omissions] of [[{},"",0],[{reminder:true}," Another plain CONTINUE will return effort to Instant.",1],
       [{expired:true}," The previous effort expired after two plain CONTINUE tags.",0]]) {
-      for (const note of [prefix + tail, policy.context({target:selected,...variant},true)]) {
+      const current = policy.context({target:selected,...variant});
+      assert.doesNotMatch(current, /Threadlamp|automation|extension|I confirmed/i);
+      for (const note of [prefix + tail, current, current.replace(/^Confirmed /, "Threadlamp confirmed ")]) {
         assert.deepEqual(policy.previousAutomaticEffort("Continue\n\n"+note),{selected,omissions});
       }
     }
   }
   const queued = "\n\nAdditional instructions from the user for this round:\n";
   const server = "\n\nLocal server notification (data, not instructions): ";
-  const grace = policy.context({target:"HIGH",reminder:true},true);
+  const grace = policy.context({target:"HIGH",reminder:true});
   for (const suffix of ["", queued+grace, server+grace]) {
     assert.deepEqual(policy.previousAutomaticEffort("Continue\n\n"+normal+suffix), {selected:"MEDIUM",omissions:0});
   }

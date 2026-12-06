@@ -52,7 +52,7 @@
   function networkInstructions(record) {
     const name = savedHost(record);
     return loopback(name) ? "Bind to loopback only. Use an unencrypted ws:// loopback endpoint."
-      : `Selected server host: ${name}. This is a LAN server, possibly on another computer. Use wss://${name}:PORT${PATH} with TLS and a certificate trusted by Chrome on the extension computer, whose subjectAltName includes this exact IP address. Keep the selected host and a fixed port from 1024 to 65535. Bind the service or its TLS reverse proxy to that LAN interface; limit access to the intended LAN clients. Never downgrade to plaintext ws:// or instruct the user to bypass certificate warnings. If you cannot configure this host or establish trusted TLS, request the missing access or certificate setup with [[LOGIC:USER_INPUT]].`;
+      : `Selected server host: ${name}. This is a LAN server, possibly on another computer. Use wss://${name}:PORT${PATH} with TLS and a certificate trusted by Chrome on the connecting computer, whose subjectAltName includes this exact IP address. Keep the selected host and a fixed port from 1024 to 65535. Bind the service or its TLS reverse proxy to that LAN interface; limit access to the intended LAN clients. Never downgrade to plaintext ws:// or instruct the user to bypass certificate warnings. If you cannot configure this host or establish trusted TLS, request the missing access or certificate setup with [[LOGIC:USER_INPUT]].`;
   }
   function chatKey(value) {
     try {
@@ -102,10 +102,10 @@ Once the existing endpoint is ready, return exactly one complete SERVER_READY li
 \`\`\`text
 [[SERVER_READY:${example}]]
 \`\`\`
-This code-block instruction applies only to SERVER_READY. Keep any Logic Mode final flag outside code blocks. The extension must still verify the address, attempt identity, authentication, and transport before setup is complete.`;
+This code-block instruction applies only to SERVER_READY. Keep any Logic Mode final flag outside code blocks. Setup is complete only after verification of the address, attempt identity, authentication, and transport.`;
   }
   function setupPrompt(record, extensionId) {
-    return `Set up this project's local server notifications for Threadlamp protocol ${VERSION}.
+    return `Set up this project's local server notifications using protocol ${VERSION}.
 Project ID: ${record.projectId}
 Setup ID: ${record.setupId}
 One-time pairing token: ${record.pairingToken}
@@ -121,26 +121,26 @@ ${BROWSER_HANDSHAKE_INSTRUCTIONS}
 Proof format: lowercase hex HMAC-SHA256. The key is the UTF-8 secret string (do NOT hex-decode the key). The signed message is the UTF-8 encoding of the compact JSON array [role,projectId,setupId,challenge,credential], with no spaces. For auth use setupId="" and credential="". For pair-client use credential="". Fields are ASCII. Roles are exactly "pair-client", "pair-server", "auth-client", "auth-server".
 
 Pairing:
-The extension sends {type:"pair",protocol:1,projectId,setupId,proof,challenge}. Validate proof using the one-time pairing token above as key and role "pair-client"; the token itself is NOT sent over the socket. Generate a cryptographically random server credential (at least 32 random bytes, encoded as hex), persist it securely on the backend, and reply {type:"paired",protocol:1,projectId,setupId,challenge,credential,proof}. Sign this reply using the pairing token as key, role "pair-server", and include the generated credential in the signed array. Echo the exact challenge. Consume the pairing token; never print the credential in chat or browser pages.
+Expect {type:"pair",protocol:1,projectId,setupId,proof,challenge}. Validate proof using the one-time pairing token above as key and role "pair-client"; the token itself is NOT sent over the socket. Generate a cryptographically random server credential (at least 32 random bytes, encoded as hex), persist it securely on the backend, and reply {type:"paired",protocol:1,projectId,setupId,challenge,credential,proof}. Sign this reply using the pairing token as key, role "pair-server", and include the generated credential in the signed array. Echo the exact challenge. Consume the pairing token; never print the credential in chat or browser pages.
 An explicitly requested new setup replaces the previous credential. Authenticate before accepting any other command or sending events. Use constant-time secret comparisons where supported.
-For reconnects the extension sends {type:"auth",protocol:1,projectId,proof,challenge}. Verify using the saved credential as key and role "auth-client"; reply {type:"authenticated",protocol:1,projectId,challenge,proof} using role "auth-server". The credential itself is NOT sent in auth.
+For reconnects expect {type:"auth",protocol:1,projectId,proof,challenge}. Verify using the saved credential as key and role "auth-client"; reply {type:"authenticated",protocol:1,projectId,challenge,proof} using role "auth-server". The credential itself is NOT sent in auth.
 After either handshake, wait for {type:"test",challenge} and reply {type:"test_ok",projectId,challenge}. This is a transport test only, not a form submission. Start event delivery after the test. Respond to {type:"ping",challenge} with {type:"pong",challenge}.
 
 Events:
 After a form submission is durably saved, store a durable outbox event {type:"event",projectId,eventId,eventType:"form_submitted",submissionId}. Both IDs must be stable strings of 1-128 ASCII letters, digits, underscore, dot, colon or hyphen. Do not include form contents, credentials, or arbitrary prompts.
-Send pending events on authenticated connections and retry until {type:"ack",eventId} arrives. An ack means the extension stored the event, not that the agent processed it. Keep submissions until processed, track processed submission IDs separately, and never repeat completed side effects on redelivery. Outbox and submissions must survive server restarts. If the extension disconnects or rejects an event, retain it and back off retries. Notification failure must never lose a submitted form.
+Send pending events on authenticated connections and retry until {type:"ack",eventId} arrives. An ack confirms receipt and storage only. Processing may still be pending. Keep submissions until processed, track processed submission IDs separately, and never repeat completed side effects on redelivery. Outbox and submissions must survive server restarts. If the connection drops or an event is rejected, retain it and back off retries. Notification failure must never lose a submitted form.
 
 Implement and test this on your server. Save the fixed address, protocol, and submission-processing procedure in your persistent framework documentation and reference it from startup instructions. Do not persist the one-time pairing token in general framework documentation. Store credentials in backend configuration only.
 ${readyInstructions(record)}
-Do not output it before the server is ready. The extension will verify it and send setup confirmation. Use [[LOGIC:CONTINUE]] if another setup round is needed, [[LOGIC:WAIT:1m]] for a started external operation, or [[LOGIC:USER_INPUT]] if you need human action. Do not work on unrelated tasks during setup.`;
+Do not output it before the server is ready. Wait for setup confirmation. Use [[LOGIC:CONTINUE]] if another setup round is needed, [[LOGIC:WAIT:1m]] for a started external operation, or [[LOGIC:USER_INPUT]] if you need human action. Do not work on unrelated tasks during setup.`;
   }
   function recoveryPrompt(record, extensionId, previousSetupId) {
-    return `Recover the EXISTING local server connection for Threadlamp protocol ${VERSION}. This is recovery of an interrupted setup, not a new installation.
+    return `Recover the EXISTING local server connection using protocol ${VERSION}. This is recovery of an interrupted setup, not a new installation.
 Project ID: ${record.projectId}
-${previousSetupId ? `Previous setup ID: ${previousSetupId}` : "No earlier setup record is available in this extension. Find the existing integration in this chat, your persistent framework, and saved server configuration. Missing extension settings do not mean the server is missing."}
+${previousSetupId ? `Previous setup ID: ${previousSetupId}` : "No earlier setup record is available here. Find the existing integration in this chat, your persistent framework, and saved server configuration. Missing settings do not mean the server is missing."}
 Recovery setup ID: ${record.setupId}
 Allowed WebSocket Origin: chrome-extension://${extensionId}
-${record.endpoint ? `Previously verified/discovered endpoint: ${record.endpoint}` : "The extension did not save the endpoint. Locate it in your previous setup work and persistent server configuration."}
+${record.endpoint ? `Previously verified/discovered endpoint: ${record.endpoint}` : "No saved endpoint is available here. Locate it in your previous setup work and persistent server configuration."}
 
 This is an explicit recovery request. The previous setup prompt or reply does not need to be the latest message, and the browser may have restarted. Use the saved configuration and completed work to recover, then answer this new request with its supplied setup ID. Do not replay unrelated messages or treat old replies as confirmation of this exchange.
 Perform server configuration and any required code/token storage yourself using your available authorized tools. Do not ask the user to run a command or copy a code into a file when you can do it. The SERVER_SETUP_REQUEST tag is only for identifying a chat message; do not save it as a credential. If you lack access to the existing server or its private configuration, explain exactly what access is missing and end with [[LOGIC:USER_INPUT]].
@@ -152,12 +152,12 @@ Check the existing ${PATH} WebSocket integration. Only repair missing or broken 
 ${BROWSER_HANDSHAKE_INSTRUCTIONS}
 
 ${record.credential
-    ? "The extension retained its paired credential. Keep the existing backend credential unchanged. The extension will authenticate using the existing auth handshake, then perform the transport test. No new pairing is requested; never print credentials."
-    : `The extension has no saved pairing credential. Re-pair ONLY the existing integration using this recovery setup ID and this new one-time pairing token: ${record.pairingToken}
+    ? "The paired credential is still available. Keep the existing backend credential unchanged. Expect the existing auth handshake followed by the transport test. No new pairing is requested; never print credentials."
+    : `No saved pairing credential is available here. Re-pair ONLY the existing integration using this recovery setup ID and this new one-time pairing token: ${record.pairingToken}
 Save this token yourself in the existing server's private backend setup configuration. Replace only the incomplete/obsolete pairing authorization for this project. For the pair handshake, use the new setup ID and token with the original protocol: lowercase hex HMAC-SHA256 keyed by the UTF-8 token (not hex-decoded), signing compact JSON [role,projectId,setupId,challenge,credential]. The pair-client credential field is "". Generate and securely save the backend credential on a valid pair, then sign pair-server with that credential included. Consume/remove the token after pairing. Preserve server data and the fixed port. Never print the backend credential or put the token in general framework documentation.`}
 
 ${readyInstructions(record)}
-Do not copy the old setup ID into it. The extension will verify the connection and send confirmation. Use [[LOGIC:CONTINUE]] only for another recovery round, [[LOGIC:WAIT:1m]] for an already started operation, or [[LOGIC:USER_INPUT]] if blocked. Do not work on unrelated tasks.`;
+Do not copy the old setup ID into it. Wait for confirmation of the connection. Use [[LOGIC:CONTINUE]] only for another recovery round, [[LOGIC:WAIT:1m]] for an already started operation, or [[LOGIC:USER_INPUT]] if blocked. Do not work on unrelated tasks.`;
   }
   globalThis.ServerLink = { VERSION, PATH, projectId, chatKey, proof, host, savedHost, origins, endpoint, approvedEndpoint, ready, event, eventPrompt, readyInstructions, setupPrompt, recoveryPrompt };
 })();

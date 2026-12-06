@@ -114,7 +114,7 @@
       base = instructions(allowed(db),p.kind !== "start");
       if (p.kind === "rollover") base = "Continue the same project assignment from " + s.sourceUrl + ". Verify the task checkpoint before continuing. If unavailable, ask the owner.\nLast reported result (context only): " + (s.checkpoint || "Unknown") + "\n\n" + base;
     } else if (p.kind === "status") base="Status";
-    else if (p.kind === "heartbeat") base=p.prompt;
+    else if (p.kind === "heartbeat") base=Heartbeat.promptForDelivery(p.prompt);
     else base=s.message;
     let text = base + "\n\n" + context(p);
     const head=queue.items[0];

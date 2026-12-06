@@ -83,6 +83,10 @@ async function harness(saved = {}, options = {}) {
 async function clockTests() {
   const h = await harness();
   const api = h.context.Heartbeat;
+  assert.doesNotMatch(api.DEFAULT_PROMPT, /Threadlamp|automat|extension|heartbeat/i);
+  const former = "Scheduled heartbeat. " + api.DEFAULT_PROMPT;
+  assert.equal(api.promptForDelivery(former), api.DEFAULT_PROMPT);
+  assert.equal(api.promptForDelivery(former + " Custom task."), former + " Custom task.");
   assert.throws(() => api.normalize({ ...definition, intervalMinutes: 0 }), /interval/);
   assert.throws(() => api.normalize({ ...definition, timeZone: "Invalid/Zone" }), /timezone/);
   assert.throws(() => api.normalize({ ...definition, kind: "daily", days: [1], times: "25:00" }), /24-hour/);

@@ -104,6 +104,7 @@ async function protocolTests() {
   assert.ok(!instructions.includes(responseRecord.credential));
   for (const prompt of [api.setupPrompt(responseRecord, "extension"),
     api.recoveryPrompt(responseRecord, "extension", "previous")]) {
+    assert.doesNotMatch(prompt, /Threadlamp|\bthe extension\b|automation/i);
     assert.ok(prompt.includes(instructions));
     assert.ok(prompt.includes("not authentication secrets"));
     assert.ok(!prompt.includes("Do not wrap"));
@@ -343,7 +344,7 @@ async function recoveryTests() {
   const discovered = h.setups[0];
   assert.equal(discovered.recovering, true);
   assert.match(discovered.prompt, /No earlier setup record is available/);
-  assert.match(discovered.prompt, /Missing extension settings do not mean the server is missing/);
+  assert.match(discovered.prompt, /Missing settings do not mean the server is missing/);
   assert.match(discovered.prompt, /If there is no identifiable existing server, request human input instead of creating one/);
   assert.ok(!discovered.prompt.includes("undefined"));
   assert.equal(h.setups.length, 1, "discovery sends a recovery prompt without an initial installation prompt");

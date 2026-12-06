@@ -653,6 +653,7 @@ async function testContentRolloverGuards() {
   const prompt = api.buildRolloverPrompt("Initialize Example Research");
   assert.ok(prompt.includes("[[LOGIC:CONTINUE]]"));
   assert.ok(prompt.includes(require("../adaptive.js").waitInstructions));
+  assert.doesNotMatch(prompt,/Threadlamp|automat|extension|heartbeat/i);
   assert.equal(api.classifyRolloverDraft("", "Continue"), "empty");
   assert.equal(api.classifyRolloverDraft("Continue", "Continue"), "replace_carryover");
   assert.equal(api.classifyRolloverDraft("continue", "Continue"), "replace_carryover");

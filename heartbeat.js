@@ -6,7 +6,7 @@
 /* Shared validation and clock calculations. No browser state or timers. */
 (() => {
   "use strict";
-  const DEFAULT_PROMPT = "Scheduled heartbeat. Perform the tasks due for this cycle using this conversation's instructions. Continue while work remains. When this cycle is complete, end with [[LOGIC:IDLE]]. If human input is required, use [[LOGIC:USER_INPUT]] and wait for it.";
+  const DEFAULT_PROMPT = "Perform the tasks due for this cycle using this conversation's instructions. Continue while work remains. When this cycle is complete, end with [[LOGIC:IDLE]]. If human input is required, use [[LOGIC:USER_INPUT]] and wait for it.";
   function normalize(input = {}) {
     const kind = input.kind === "daily" ? "daily" : input.kind === "interval" ? "interval" : null;
     if (!kind) throw new Error("Choose an interval or specific times.");
@@ -79,5 +79,9 @@
     }
     throw new Error("No scheduled time was found in the next eight days.");
   }
-  globalThis.Heartbeat = { DEFAULT_PROMPT, normalize, canonicalUrl, chatKey, sameChat, nextRun, slotKey: (config, at) => config.kind === "daily" ? slot(localClock(config.timeZone), at).key : String(at) };
+  // Update only exact copies of the former default. Preserve custom instructions.
+  function promptForDelivery(prompt) {
+    return prompt === "Scheduled heartbeat. " + DEFAULT_PROMPT ? DEFAULT_PROMPT : prompt;
+  }
+  globalThis.Heartbeat = { DEFAULT_PROMPT, promptForDelivery, normalize, canonicalUrl, chatKey, sameChat, nextRun, slotKey: (config, at) => config.kind === "daily" ? slot(localClock(config.timeZone), at).key : String(at) };
 })();

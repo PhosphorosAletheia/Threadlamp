@@ -119,7 +119,7 @@ ${AdaptiveLogic.waitInstructions}
 Do not put the marker in a code block. Do not write anything after the marker. Always include exactly one final control marker. Begin or continue the current task now.
 
 ${LOGIC_IDLE_FLAG}
-Use this when the current work cycle is complete and there is no work due now. The extension will sleep until the next heartbeat. If this saved chat has no schedule, it creates an hourly heartbeat; explicitly paused or disabled schedules remain off. A new user message returns the chat to Logic Mode and suspends heartbeat wakeups until IDLE again. Do not keep working merely to fill time. Use WAIT for a running operation or tool cooldown, and USER_INPUT when human input is required.
+Use this when the current work cycle is complete and there is no work due now. Wait for the next message before resuming. Do not keep working merely to fill time. Use WAIT for a running operation or tool cooldown, and USER_INPUT when human input is required.
 
 Immediately before the final control marker, include exactly one plain-text summary line:
 [[LOGIC:SUMMARY: <summary>]]
@@ -1860,7 +1860,7 @@ ${LOGIC_START_PROMPT}
     state.waitUntil = null; state.waitMinutes = null; state.runId += 1;
     setDetail("Scheduled heartbeat: starting a new work cycle…");
     const time = new Date(request.scheduledFor).toISOString();
-    void runLogicMode(state.runId, false, `${schedule.prompt}\n\nScheduled time: ${time}. Timezone: ${schedule.timeZone}.\n\n${LOGIC_START_PROMPT}`, "Sending the scheduled heartbeat…");
+    void runLogicMode(state.runId, false, `${schedule.prompt}\n\nCheck-in time: ${time}. Timezone: ${schedule.timeZone}.\n\n${LOGIC_START_PROMPT}`, "Sending the scheduled heartbeat…");
     return { accepted: true, instanceId: heartbeatInstanceId };
   }
 
@@ -2020,7 +2020,7 @@ ${LOGIC_START_PROMPT}
       return true;
     };
     const ask = async (text, confirming = false) => {
-      text += `\n\nThe final SERVER_SETUP_REQUEST tag identifies this message for the extension. Do not echo it; use the reply tags requested above.\n[[SERVER_SETUP_REQUEST:${crypto.randomUUID()}]]`;
+      text += `\n\nThe final SERVER_SETUP_REQUEST tag identifies this request. Do not echo it. Use the reply tags requested above.\n[[SERVER_SETUP_REQUEST:${crypto.randomUUID()}]]`;
       const user = latestMessageSnapshot("user"), assistant = latestMessageSnapshot("assistant");
       const sendGuard = (composer, draft) => {
         guard(composer, draft);
@@ -4010,7 +4010,7 @@ ${LOGIC_START_PROMPT}
     const picker = state.mode === "logic" && automaticEffort()
       ? automaticEffortGuard(runId,effortIntent?.target || "INSTANT",effortIntent?.response || latestMessageSnapshot("assistant")) : null;
     if (effortIntent && !picker) throw new Error("Automatic reasoning lost ownership of this conversation.");
-    if (picker && effortIntent) text += "\n\n" + AdaptiveLogic.context(effortIntent, true);
+    if (picker && effortIntent) text += "\n\n" + AdaptiveLogic.context(effortIntent);
     const ownsInputDelivery = () => inputDelivery && inputDelivery === userInputDelivery && inputDelivery.runId === runId;
     if (state.logicPhase === "waiting_user" && !ownsInputDelivery()) {
       throw new Error("This agent is waiting for your reply. Automatic sending is blocked.");

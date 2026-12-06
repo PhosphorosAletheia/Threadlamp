@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.13 beta 1
+
+- Built-in prompts now use neutral wording for effort confirmations, Logic Mode instructions, check-ins and server setup. Earlier confirmations still count toward effort renewal.
+
 ## 1.24.12 beta 1
 
 - Logic Mode now encourages agents to keep Medium or High through implementation and verification. Follow-ups show how to renew the confirmed level, and existing chats retain their effort history.
