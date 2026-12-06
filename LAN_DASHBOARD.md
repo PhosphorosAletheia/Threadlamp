@@ -1,7 +1,6 @@
 # LAN dashboard
 
-When upgrading to 1.21.9, restart the updated desktop helper and reload the updated extension. Both ends use the existing pairing token to verify each other. Older helpers and extensions use an incompatible handshake.
-
+[Back to the user guide](USER_GUIDE.md#optional-services) · [Set up the host](#set-up-the-host) · [Connect a device](#connect-from-another-device) · [Disconnect](#disconnect-and-recover)
 
 The optional helper lets you use Threadlamp's dashboard from another computer,
 phone, or tablet on your private network. It includes message queues, broadcasts,
@@ -12,9 +11,11 @@ LAN access is disabled until you pair the extension. The helper uses HTTPS and a
 separate sign-in key. Anyone with that key can view dashboard information and
 control your agents, including sending prompts and approving work.
 
+If you only need the dashboard on this computer, select **Open agent dashboard** in the extension popup. For events from a project server, follow [Project server connection](SERVER_CONNECTION.md).
+
 ## Set up the host
 
-Use the **source ZIP** or repository checkout; the extension ZIP does not include
+Use the [GitHub source download](README.md#install-threadlamp) or repository checkout. The extension ZIP does not include
 the Node helper. Install a supported Node.js LTS release and OpenSSL. Run these
 commands from the source directory:
 
@@ -58,6 +59,7 @@ Add `--dir <private-directory>` if you started the helper with a custom configur
    browser or device may require installing/trusting that certificate. Do not
    disable certificate checks globally.
 3. Sign in with the **dashboard access key** from `pairing.txt`.
+4. Compare a chat title and its status with the local dashboard. Use **Open chat on host** to check the destination on the computer running Chrome. You can verify the connection without sending a prompt.
 
 If a host firewall blocks access, allow the chosen HTTPS port from your trusted
 LAN only. The extension bridge stays on `127.0.0.1`; do not forward it. Do not
@@ -123,10 +125,8 @@ reloading the extension is unnecessary for a helper-only update.
   stop the helper with Ctrl+C. Disabling preserves the saved pairing token.
 - If a command times out or disconnects, inspect the agent before retrying. The
   helper does not queue commands while offline or replay uncertain commands.
-- From 1.17.0, extension reloads reattach chat controls without refreshing the
-  conversations and pause automation for review. Older tabs need one safe refresh.
-  Follow the [extension update instructions](USER_GUIDE.md#update-backups-and-removal);
-  the helper does not reload chat pages.
+- A verified active Logic run can resume after an extension reload. Pause it first if you want to review it before further sends. Follow the [extension update instructions](USER_GUIDE.md#update-backups-and-removal).
+- Upgrading from before 1.21.9? Restart the updated helper and reload the updated extension. Older versions use an incompatible handshake. Both ends can reuse the existing pairing token.
 - Setup refuses to overwrite existing credentials. To rotate keys, stop the
   helper and initialize a new private directory using `--dir <new-directory>`.
   Start with that same `--dir`, update the extension pairing, and use the new

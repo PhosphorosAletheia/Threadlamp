@@ -1,91 +1,66 @@
 # Threadlamp
 
-**Keep ongoing ChatGPT work in view.**
+Threadlamp is a Chrome extension that sends follow-ups in your open ChatGPT conversations. You can repeat a message a set number of times, add instructions for later, or check which chats need your answer from one dashboard.
 
-A Chrome extension from [Phosphoros Research](https://phosphoros-research.pages.dev/).
-Threadlamp brings follow-up controls, a prompt queue, scheduled check-ins, and a
-dashboard for your open ChatGPT conversations into one local workspace.
+**New here?** [Install Threadlamp](#install-threadlamp) and [try one follow-up](#send-one-follow-up). Already installed? [Open the user guide](USER_GUIDE.md) or [fix a problem](USER_GUIDE.md#fix-a-problem).
 
-**Version 1.24.13 beta 1.** Threadlamp uses your existing ChatGPT session and plan
-allowance. No OpenAI API key is required. It is an independent project and is
-not affiliated with, endorsed by, or sponsored by OpenAI.
+## Before you start
 
-## Features
+- Use **desktop Chrome 116 or newer** and sign in to [ChatGPT](https://chatgpt.com/). This beta relies on English page controls. Changes to the site can affect when it detects a reply or sends a message.
+- Threadlamp needs access to ChatGPT pages to read the conversation, check the message box and send the messages you request. Those messages use your account’s normal allowance. There is no built-in token budget.
+- You can complete this tutorial without a terminal, API key, phone app or server. Start in a disposable chat with no sensitive information.
 
-- Start Logic Mode to let an agent request Instant, Medium or High for its next response. [Adaptive Logic Mode guide](docs/ADAPTIVE_REASONING.md)
-- Send a limited sequence of follow-up messages after responses finish.
-- Use Logic Mode to continue, wait, sleep, or ask for your input.
-- Queue multiple messages in order, one per automatic turn.
-- View conversation status and control each chat from the dashboard.
-- Optionally use the full dashboard across your LAN with an authenticated HTTPS helper.
-  See [LAN dashboard setup](LAN_DASHBOARD.md).
-- Read dashboard summaries directly from Logic Mode responses, without provider requests.
-- Rewrite a dashboard draft on demand with OpenRouter’s free router, then review or undo it. OpenRouter cooldown notices appear beside the Rewrite controls and tell you when to retry; agent summaries remain local.
-- Keep queued messages across tab, extension, and browser reloads.
-- Reattach updated controls without refreshing open chats; inspect and resume automation when ready.
-- Schedule per-conversation check-ins, called heartbeats.
-- Optionally connect Home Assistant notifications or a local project server.
+## Install Threadlamp
 
-## Install
+1. Open [Threadlamp on GitHub](https://github.com/PhosphorosAletheia/Threadlamp/tree/main). Choose **Code → Download ZIP**.
+2. Extract the ZIP into a folder you can leave in place. Open the extracted folder. Can you see both `manifest.json` and `popup.html`? If you only see another folder, open that one. If you cloned the repository, use the checkout folder.
+3. Type `chrome://extensions` in Chrome’s address bar and press Enter. Turn on **Developer mode** at the top right.
+4. Click **Load unpacked**. Select the folder that directly contains `manifest.json`. Leave the extracted files there so Chrome can load them next time.
 
-Requires **Chrome 116 or newer**.
+    ![Extracted folder example. Select Threadlamp-main, which contains manifest.json and popup.html.](docs/images/folder.png)
 
-1. On the repository’s `main` branch, select **Code → Download ZIP** and extract
-   the archive into a permanent directory. If you cloned the repository, use
-   the checkout directory instead.
-2. Open `chrome://extensions` and enable **Developer mode**.
-3. Select **Load unpacked**, then choose the directory containing `manifest.json`.
-4. Open a ChatGPT conversation and select Threadlamp from Chrome's extensions menu.
-5. Enter a follow-up message, set the limit to **1**, and select **Start loop**.
+5. Look for one enabled **Threadlamp** card showing version **1.24.13**. If Chrome cannot find the manifest, repeat step 4 one folder deeper. If you already have a copy, follow [the update instructions](USER_GUIDE.md#update-backups-and-removal).
+6. Open Chrome’s **Extensions** menu (the puzzle piece) and find **Threadlamp**. Click the pin beside it if you want a toolbar shortcut.
 
-For updates, replace the files in the same directory and reload the existing
-extension entry. Version 1.17.0 and later reattach controls without refreshing
-loaded chats. Version 1.19.0 restores verified active Logic runs automatically,
-without resending the startup prompt. Manual pauses remain paused; drafts, errors
-and unverified interrupted sends require review. Tabs running 1.16.4 or earlier
-need one safe refresh to install this mechanism. See [update instructions](USER_GUIDE.md#update-backups-and-removal).
-Avoid running two copies against the same conversations.
+## Send one follow-up
 
-## Beta limitations
+This example asks for garden names. You send the first message. Threadlamp sends one more, then stops.
 
-Threadlamp depends on ChatGPT's web interface and English control labels. Page
-changes can affect completion detection, sending, and conversation rollover.
-Review the conversation if delivery is uncertain.
+1. Open a fresh ChatGPT conversation. Type **Give me two names for a community garden.** Send it yourself and wait for the reply. Leave the chat’s message box empty.
+2. With that tab selected, open **Threadlamp** from Chrome’s toolbar or Extensions menu. The small window that opens is the **popup**.
+3. In **Message to send**, replace the existing text with **Suggest one more name and explain it in one sentence.**
+4. Set **Number of messages** to **1**. This counts only the extension’s follow-up. Find **Stop** beside **Start loop** so you know where to cancel.
 
-Start Logic Mode once. The first IDLE starts the heartbeat countdown on the saved
-schedule, or in one hour for a chat without a schedule. The default timezone is
-America/Chicago. Chrome and the chat tab must remain available, and computer
-sleep can delay scheduled work.
+    ![Top of the popup with the garden follow-up, a limit of 1 and the Start loop and Stop buttons.](docs/images/popup.png)
 
-Follow-up limits apply per cycle. Threadlamp has no total token budget or quota
-meter and does not increase your ChatGPT allowance. Review important results and
-pause automation when ChatGPT reports a service or usage limit.
+5. Click **Start loop** once. You can close the popup. Keep the chat tab open and watch the banner. Once the chat is ready, a **15–60 second countdown** begins. Leave the message box untouched. To cancel before the send, click **Stop** in the banner.
+6. Look for your follow-up as a new user message and **Finished. Sent 1 message.** in the banner. The popup count should be **1 / 1**. ChatGPT may still be answering. This simple loop has ended and created no schedule.
 
-## Privacy
+![Example banners. Sending in 0:23 has a Stop button. Finished. Sent 1 message. has a Dismiss button.](docs/images/status.png)
 
-Threadlamp processes chat content locally to detect responses and input requests.
-Settings, schedules, chat titles/URLs, and short status summaries are stored in
-your Chrome profile. There is no publisher analytics or telemetry service.
-Optional integrations contact services you configure. Read the
-[privacy notice](PRIVACY.md) for data flows, permissions, and deletion controls.
+**Unsure whether it sent?** Check the latest user message and any draft before clicking Start again. [Check a missing or uncertain send](USER_GUIDE.md#fix-a-problem).
 
-## Documentation
+## What would you like to do next?
 
-- [User guide](USER_GUIDE.md)
-- [Logic Mode protocol](docs/LOGIC_MODE_PROTOCOL.md)
-- [Project server integration (localhost or LAN)](SERVER_CONNECTION.md)
-- [Changelog](CHANGELOG.md)
-- [Security reporting](SECURITY.md)
-- [Contributing and building](CONTRIBUTING.md)
+| I want to… | Start here |
+| --- | --- |
+| See several chats and find the one that needs me | [Open the dashboard](USER_GUIDE.md#find-your-way-around) |
+| Repeat a prompt or send a single status request | [Choose how to send](USER_GUIDE.md#choose-how-to-send) |
+| Let a chat continue, wait or ask me a question | [Try Logic Mode](USER_GUIDE.md#try-logic-mode) |
+| Add instructions while a chat works | [Queue instructions](USER_GUIDE.md#queue-instructions) |
+| Prevent the next send | [Pause, resume or stop](USER_GUIDE.md#pause-resume-or-stop) |
+| Check in at specific times | [Schedule check-ins](USER_GUIDE.md#schedule-check-ins) |
+| Use a phone, connect a server or rewrite a draft | [Optional services](USER_GUIDE.md#optional-services) |
+| Install an update or save my settings | [Update, backups and removal](USER_GUIDE.md#update-backups-and-removal) |
 
-## License
+## Privacy and support
 
-Source code and documentation are licensed under the [Mozilla Public License
-2.0](LICENSE), except the identity assets described in [BRANDING.md](BRANDING.md).
-Copyright (c) 2026 Phosphoros Research and contributors.
+Threadlamp stores settings, queued instructions, schedules and short status records in your Chrome profile. Local diagnostics are on by default. There is no publisher analytics service. Optional connections can share data with services you configure. Review [permissions and data storage](PRIVACY.md) or [report a security concern privately](SECURITY.md).
 
-ChatGPT and OpenAI are names of their respective owner.
+## About this project
 
-For a manually triggered repair review, run `npm run repair:check` from the source
-checkout. It collects private diagnostic evidence without controlling agents or
-installing updates. See [Manual repair review](docs/REPAIR.md).
+**1.24.13 beta 1** · [Changelog](https://github.com/PhosphorosAletheia/Threadlamp/blob/main/CHANGELOG.md) · [Contributing and building](https://github.com/PhosphorosAletheia/Threadlamp/blob/main/CONTRIBUTING.md) · [Logic Mode reference](docs/LOGIC_MODE_PROTOCOL.md)
+
+Threadlamp is an independent project from [Phosphoros Research](https://phosphoros-research.pages.dev/). It is not affiliated with, endorsed by, or sponsored by OpenAI. ChatGPT and OpenAI are names of their respective owner.
+
+Source code and documentation are licensed under the [Mozilla Public License 2.0](LICENSE), except the identity assets described in [BRANDING.md](BRANDING.md). Copyright (c) 2026 Phosphoros Research and contributors.

@@ -1,5 +1,7 @@
 # Security reporting
 
+For everyday problems, [check the symptoms](USER_GUIDE.md#fix-a-problem) first. Keep diagnostic downloads private.
+
 Do not post secrets or exploit details in public issues. Use
 [private vulnerability reporting](https://github.com/PhosphorosAletheia/Threadlamp/security/advisories/new)
 when available.

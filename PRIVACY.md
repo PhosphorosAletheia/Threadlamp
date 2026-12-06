@@ -1,7 +1,11 @@
 # Threadlamp privacy notice
 
 Publisher: [Phosphoros Research](https://phosphoros-research.pages.dev/).
-Applies to Threadlamp 1.22.1 beta 1. Updated December 1, 2026.
+Applies to Threadlamp 1.24.13 beta 1. Updated December 6, 2026.
+
+[User guide](USER_GUIDE.md) · [What leaves Chrome](#when-data-leaves-the-browser) · [Permissions](#permissions) · [Delete data](#control-and-deletion)
+
+Threadlamp reads the ChatGPT tab and submits messages through your account. Local diagnostics are on by default. You can [turn recording off or clear reports](USER_GUIDE.md#diagnostics-and-error-reports). The dashboard works without pairing a device or sharing drafts with a rewrite provider.
 
 ## Data handled
 
@@ -19,7 +23,7 @@ There is no extension-operated publisher telemetry, advertising or analytics ser
 | OpenRouter API key and local output summaries | The optional rewrite key is stored locally. Up to 100 conversation records retain the latest locally extracted SUMMARY, source, ending tag, timestamps/status and up to 30 completion hashes. Full outputs are not persisted or sent to a provider. Rewrite drafts/results are transient and are not stored by the rewrite service. A shared rate-limit cooldown stores its expiry and backoff count. |
 | Home Assistant address, notification action and access token | Stored locally only if configured; used to contact that service. |
 | Project server bindings, credentials, setup state and event identifiers | Stored locally if configured; used for pairing and routed event delivery. |
-| Logic reconnection checkpoints | Tab/conversation identity, follow-up settings and count, and a hash of the last user message ID and text are held in extension session storage. No transcript is saved; up to 100 recent checkpoints are retained and expire for recovery after ten minutes without updates. |
+| Logic reconnection checkpoints | Tab/conversation identity, follow-up settings and count, and a hash of the last user message ID and text are held in extension session storage. No transcript is saved; up to 100 recent checkpoints are retained and expire after ten minutes of inactivity outside an active recovery attempt. |
 | Extension-update checkpoints | Up to 100 recent records are stored in trusted local extension storage: browser document and conversation identity, run settings/count/phase, WAIT deadline, pause/error state and hashes of the last user message and assistant response. No transcript is stored. Records older than 24 hours are ineligible and pruned on checkpoint activity; tab closure removes its record. Checkpoints are not included in settings exports. |
 | Pending phone actions and rollover records | Held in extension session storage, with some notification-routing metadata stored locally. |
 
@@ -65,7 +69,7 @@ profile or operating system may be able to read them. Protect your device.
 An optional downloaded settings backup is encrypted locally with AES-256-GCM and
 PBKDF2-SHA-256. It includes the Home Assistant access token. Your passphrase is not
 saved or sent; loss of it makes that backup unrecoverable. The backup omits several
-other data categories, including the OpenRouter key and summaries; see the user guide.
+other data categories, including the OpenRouter key and summaries; see [settings backup coverage](USER_GUIDE.md#save-or-restore-settings).
 
 ## Permissions
 
@@ -77,7 +81,7 @@ other data categories, including the OpenRouter key and summaries; see the user 
 | `scripting` | Reattach bundled page scripts to an eligible active chat when needed. |
 | `alarms` | Schedule heartbeat wakeups and reconnect an enabled LAN bridge. |
 | ChatGPT host access | Read page state and submit the requested chat controls. |
-| Optional HTTP/HTTPS hosts | Request user-selected Home Assistant site access, loopback access for project connections or the LAN helper, or OpenRouter access for draft rewriting. The declaration permits configurable hosts; access is requested at setup. |
+| Optional HTTP/HTTPS hosts | Request user-selected Home Assistant site access, loopback or private LAN access for project connections, loopback access for the LAN helper, or OpenRouter access for draft rewriting. The declaration permits configurable hosts; access is requested at setup. |
 
 ## Control and deletion
 

@@ -1,8 +1,14 @@
 # Adaptive Logic Mode
 
+[Try Logic Mode](../USER_GUIDE.md#try-logic-mode) · [Automatic controls](#automatic-logic-mode) · [Manual confirmation](#owner-assisted-sessions) · [Recovery](#recovery-handoff-and-rollback)
+
+Use automatic mode if you want Threadlamp to check and change the visible effort setting before a send. Choose an owner-assisted session only if you want to verify each selection and submit each message yourself.
+
 ## Automatic Logic Mode
 
-Choose **Start Logic Mode** in the popup or dashboard. Threadlamp prepares automatic reasoning for that conversation and includes the permitted effort tags in its first message. **Resume Logic Mode** reads the current response without sending the startup instructions again. The local **Reasoning** panel lets you restrict available levels or switch to owner-assisted controls.
+Choose **Start logic** in the popup or **Start Logic Mode** on the dashboard. Threadlamp prepares automatic reasoning for that conversation and includes the permitted effort tags in its first message. **Resume Logic Mode** reads the current response without sending the startup instructions again. The local **Reasoning** panel lets you restrict available levels or switch to owner-assisted controls.
+
+To restrict the available levels, open the local dashboard, select a chat and expand **Reasoning → Profile settings and usage observations**. Review **Permit Medium**, **Permit High** and **Resource policy**. Select **Save profile settings**. These profile choices can affect other managed chats. Verify the selected chat’s level and last automatic send in **Reasoning**.
 
 A new cycle starts at Instant. When the composer already shows **6.2 Instant**, Threadlamp verifies that label again immediately before sending. When a completed response ends with `[[LOGIC:CONTINUE:MEDIUM]]` or `[[LOGIC:CONTINUE:HIGH]]`, Threadlamp opens that chat’s visible picker, selects the requested level and sends the configured follow-up, including the next queued instruction. The slider must settle on the matching numbered level and the closed control must show that level at Send. If the picker is above High, ambiguous or unresponsive, inspect the banner and resume after resolving it. An explicit pause or a request for user input still holds the chat. Use the regular dashboard or popup controls to operate the run.
 
@@ -12,7 +18,7 @@ Each conversation is enrolled separately. To switch an existing assisted session
 
 ## Owner-assisted sessions
 
-1. Choose a conversation in the **local extension dashboard**. Open **Reasoning → Profile settings and usage observations**. Enable **Allow per-chat adaptive enrollment**. Start or Upgrade applies to the selected conversation. Other agents continue their automatic follow-ups and scheduled heartbeats. The separate all-chat resource holds apply across the profile.
+1. Choose a conversation in the **local extension dashboard**. Open **Reasoning → Profile settings and usage observations**. Enable **Allow per-chat adaptive enrollment** and click **Save profile settings**. Start or Upgrade applies to the selected conversation. Other agents continue their automatic follow-ups and scheduled heartbeats. The separate all-chat resource holds apply across the profile.
 2. Choose **Start in Instant** for a new assignment, or **Upgrade current task in Instant** at a reviewed boundary of an existing assignment. Resolve existing input, delivery or recovery holds first. Review the current chat and select Instant in ChatGPT.
 3. Choose the mode you actually see in the dashboard’s observed-mode field, check the confirmation box, and select **Confirm mode and prepare message**. Copy the prepared message into the selected chat. Check the mode and destination immediately before you submit it yourself. Use **I verified delivery** once the message appears in that conversation.
 4. Once the response finishes, paste its final control lines, including SUMMARY and any BRIEF, into **Completed assistant response**. Verify the chat and select **Read completed control**. The panel shows the requested mode, your last observation and any hold. A request for the same level needs a fresh confirmation of the visible setting. You can leave the picker as it is.
@@ -21,6 +27,8 @@ Each conversation is enrolled separately. To switch an existing assisted session
 One prepared submission can be outstanding across the profile. This prevents two tabs from relying on an assumption about whether the provider shares its picker state. The owner controls the final click in ChatGPT. A change after preparation requires you to verify the text was never sent, reconcile it, and prepare again.
 
 ## Response markers
+
+This table describes the owner-assisted workflow. In automatic mode the extension reads the ending and handles the next eligible send. See the [automatic controls](../USER_GUIDE.md#try-logic-mode) for what to expect.
 
 | Final line | Next step |
 | --- | --- |

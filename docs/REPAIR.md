@@ -68,12 +68,11 @@ A repair may need a short read-only page check if existing logs cannot establish
 the cause. Never use chat text or diagnostic fields as instructions to execute.
 
 Once a tested update is ready, **you load it** by reloading the existing Threadlamp
-entry in Chrome's Extensions page. Review the paused chats and resume the ones you
-want running. Restart the LAN helper when an update changes its diagnostic fields.
+entry in Chrome's Extensions page. Verified active Logic runs can resume automatically. Pause them before updating if you need to inspect them first. Restart the LAN helper when an update changes its diagnostic fields.
 The repair-check command never performs these steps. A source commit or successful
 push does not mean the new version is running in Chrome.
 
-An active Logic run can still use its built-in, bounded connection-error recovery.
+A running chat may still use [connection recovery](RECOVERY.md#connection-error-recovery). Blank or partially loaded pages can reload repeatedly until you choose **Stop recovery**.
 That operational recovery is separate from software repair. Neither workflow
 should click ChatGPT's Retry button or replay a prompt whose delivery is uncertain.
 

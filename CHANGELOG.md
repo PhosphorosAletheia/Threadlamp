@@ -471,4 +471,4 @@ First public beta of Threadlamp by Phosphoros Research.
 - Compact dashboard layout with an accessible queue action at intermediate heights.
 
 See the [user guide](USER_GUIDE.md) for controls, scheduling behavior, and backup
-coverage, and the [README](README.md#beta-limitations) for beta limitations.
+coverage, and the [README](README.md#before-you-start) for beta limitations.

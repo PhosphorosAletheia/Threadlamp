@@ -1,5 +1,7 @@
 # Logic Mode protocol
 
+This reference is for people writing or checking assistant instructions. For everyday use, [start Logic Mode and read its status](../USER_GUIDE.md#try-logic-mode). The assistant supplies these lines automatically.
+
 Threadlamp 1.24.13 beta 1 uses the adaptive-v1 protocol for new Logic Mode starts by default. In these chats, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. Automatic Logic Mode verifies the visible effort before sending. Owner-assisted sessions keep manual submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
 
 ## Activation and response format
@@ -59,9 +61,9 @@ includes the objective, completed actions, pending operation references, unresol
 questions, and next step. Availability of prior chat context depends on the agent's
 environment.
 
-## Local server integration
+## Project server integration
 
-The [local server protocol](../SERVER_CONNECTION.md) defines setup, pairing, and
+The [project server protocol](../SERVER_CONNECTION.md) defines setup, pairing, and
 event delivery. Setup messages carry a unique `SERVER_SETUP_REQUEST` tag;
 responses use the supplied setup and project IDs in a fenced `SERVER_READY` line.
 The request tag is not echoed in the response. Pairing tokens and permanent

@@ -1,10 +1,16 @@
-# Project server connection — protocol 1
+# Connect a project server
+
+[User guide](USER_GUIDE.md#optional-services) · [Setup](#setup) · [Recovery](#recover-a-connection) · [Disconnect](#forget-and-run-setup-again) · [Protocol 1 for developers](#server-contract)
 
 Threadlamp can deliver project server events to an assigned ChatGPT conversation.
 This optional integration requires a compatible server on the computer running
 Chrome or another computer on your LAN. A companion server is not included.
 
+If your goal is to control Threadlamp from another device, use the [LAN dashboard](LAN_DASHBOARD.md) instead.
+
 ## Setup
+
+**Before pairing**, confirm the assistant can configure the intended server. Setup sends real messages, including a one-time token that remains in ChatGPT history. Keep permanent credentials out of chat. For another computer, check [LAN certificate and address requirements](#lan-servers) first.
 
 1. Open the saved ChatGPT conversation that should receive the project's events.
    Finish its current response and clear any draft.
@@ -17,6 +23,10 @@ Chrome or another computer on your LAN. A companion server is not included.
    confirmation prompt. Confirmation ends with `[[LOGIC:IDLE]]`.
 5. If the chat was already sleeping, its heartbeat resumes. Otherwise select
    **Start logic** or **Start next cycle** to enable event processing.
+
+**Test the connection.** Submit one disposable form entry. Look for its submission reference in the assigned chat, then verify the server recorded the submission as processed. If only the reference arrived, inspect the server before submitting again.
+
+To suspend delivery, select **Disable** in the connection panel. To change the host, [review pending events and forget the connection](#forget-and-run-setup-again).
 
 The popup verifies the selected conversation and its controller after permission
 is granted. If you navigate to another chat or verification fails, no setup is
@@ -116,7 +126,7 @@ The generated prompt in `server-link.js` is the authoritative, versioned
 integration instruction. It supplies project ID, setup ID, a short-lived pairing
 token, and the exact permitted `chrome-extension://<id>` WebSocket Origin.
 
-The only supported endpoint is:
+For a server running on the same computer, use this endpoint.
 
 ```text
 ws://localhost:<fixed-port>/.well-known/continue-loop
@@ -220,8 +230,7 @@ Disable server connections before a downgrade and resolve pending or uncertain
 events before re-enabling them. Clearing extension storage or uninstalling loses
 bindings. Settings exports do not include server credentials or the event inbox.
 
-For the first integration test, use one project and a disposable form submission.
-Check both chat delivery and the server's processed-submission record.
+Repeat the [setup test](#setup) after a server change using a fresh disposable entry.
 
 ## Adaptive conversations
 

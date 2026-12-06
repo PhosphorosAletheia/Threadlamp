@@ -10,6 +10,10 @@ Source and documentation contributions are accepted under MPL-2.0. Submit only
 material you have the right to license. Preserve existing notices and identify
 third-party code and its license.
 
+## Review a problem
+
+For a user-facing issue, first try the [troubleshooting steps](USER_GUIDE.md#fix-a-problem). For a local diagnostic review, run `npm run repair:check` from the source checkout. Read the [manual repair guide](docs/REPAIR.md) before collecting private evidence.
+
 ## Development
 
 Clone the repository and create a branch for your changes. Load the checkout as
