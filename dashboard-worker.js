@@ -120,12 +120,14 @@
   async function list() {
     await initializationPromise;
     const tabs = await chrome.tabs.query({ url: ["https://chatgpt.com/*", "https://chat.openai.com/*"] });
+    const defaults = await chrome.storage.local.get({ rolloverEnabled: true });
     const agents = await Promise.all(tabs.map(async tab => {
       try {
         const snapshot = await send(tab.id, { type: "DB_SNAPSHOT" });
         if (!snapshot?.instanceId || snapshot.url !== cleanUrl(tab.url)) throw new Error("This tab needs the current extension content script.");
         await record(snapshot, tab);
-        return { ...snapshot, detail: snapshot.sendCountdown || snapshot.detail, tabId: tab.id, chatTitle: limit(tab.title, 200), online: true, lastSeen: Date.now() };
+        return { ...snapshot, rolloverEnabled: snapshot.rolloverEnabled ?? (defaults.rolloverEnabled === true),
+          detail: snapshot.sendCountdown || snapshot.detail, tabId: tab.id, chatTitle: limit(tab.title, 200), online: true, lastSeen: Date.now() };
       } catch {
         return { tabId: tab.id, url: cleanUrl(tab.url), chatTitle: limit(tab.title, 200), online: false,
           detail: "Unavailable. This tab may be loading, discarded, or using an older extension. Refresh it only when safe." };

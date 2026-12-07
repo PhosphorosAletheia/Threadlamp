@@ -19,7 +19,7 @@ Threadlamp is a Chrome extension that sends follow-ups in your open ChatGPT conv
 
     ![Extracted folder example. Select Threadlamp-main, which contains manifest.json and popup.html.](docs/images/folder.png)
 
-5. Look for one enabled **Threadlamp** card showing version **1.24.13**. If Chrome cannot find the manifest, repeat step 4 one folder deeper. If you already have a copy, follow [the update instructions](USER_GUIDE.md#update-backups-and-removal).
+5. Look for one enabled **Threadlamp** card showing version **1.24.14**. If Chrome cannot find the manifest, repeat step 4 one folder deeper. If you already have a copy, follow [the update instructions](USER_GUIDE.md#update-backups-and-removal).
 6. Open Chrome’s **Extensions** menu (the puzzle piece) and find **Threadlamp**. Click the pin beside it if you want a toolbar shortcut.
 
 ## Send one follow-up
@@ -59,7 +59,7 @@ Threadlamp stores settings, queued instructions, schedules and short status reco
 
 ## About this project
 
-**1.24.13 beta 1** · [Changelog](https://github.com/PhosphorosAletheia/Threadlamp/blob/main/CHANGELOG.md) · [Contributing and building](https://github.com/PhosphorosAletheia/Threadlamp/blob/main/CONTRIBUTING.md) · [Logic Mode reference](docs/LOGIC_MODE_PROTOCOL.md)
+**1.24.14 beta 1** · [Changelog](https://github.com/PhosphorosAletheia/Threadlamp/blob/main/CHANGELOG.md) · [Contributing and building](https://github.com/PhosphorosAletheia/Threadlamp/blob/main/CONTRIBUTING.md) · [Logic Mode reference](docs/LOGIC_MODE_PROTOCOL.md)
 
 Threadlamp is an independent project from [Phosphoros Research](https://phosphoros-research.pages.dev/). It is not affiliated with, endorsed by, or sponsored by OpenAI. ChatGPT and OpenAI are names of their respective owner.
 

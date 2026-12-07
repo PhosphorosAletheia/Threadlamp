@@ -1,7 +1,7 @@
 # Threadlamp privacy notice
 
 Publisher: [Phosphoros Research](https://phosphoros-research.pages.dev/).
-Applies to Threadlamp 1.24.13 beta 1. Updated December 6, 2026.
+Applies to Threadlamp 1.24.14 beta 1. Updated December 6, 2026.
 
 [User guide](USER_GUIDE.md) · [What leaves Chrome](#when-data-leaves-the-browser) · [Permissions](#permissions) · [Delete data](#control-and-deletion)
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.14 beta 1
+
+- Logic Mode keeps the project rollover choice after errors and stops. The dashboard uses the saved popup default until a run sets its own choice. The maximum-length notice explains when rollover is off, and local diagnostics record the setting.
+
 ## 1.24.13 beta 1
 
 - Built-in prompts now use neutral wording for effort confirmations, Logic Mode instructions, check-ins and server setup. Earlier confirmations still count toward effort renewal.

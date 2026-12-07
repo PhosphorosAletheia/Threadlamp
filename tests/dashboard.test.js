@@ -61,6 +61,13 @@ async function projectTitleTests() {
   assert.equal(list.agents.find(a => a.tabId === 17).chatTitle, "Job research");
   assert.equal(list.agents.find(a => a.tabId === 99).title, "Another agent");
   assert.equal(list.events.find(e => e.tabId === 17).title, "Job Search");
+  assert.equal(list.agents.find(a => a.tabId === 17).rolloverEnabled, true);
+  await h.local.set({rolloverEnabled:false});
+  snapshots.get(17).rolloverEnabled = true;
+  snapshots.get(99).rolloverEnabled = null;
+  list = await h.dispatch({type:"DB_LIST"});
+  assert.equal(list.agents.find(a => a.tabId === 17).rolloverEnabled, true, "run choice overrides popup default");
+  assert.equal(list.agents.find(a => a.tabId === 99).rolloverEnabled, false, "fresh chat honors saved opt-out");
   const otherChatUrl = sourceUrl.replace("/c/source", "/c/second-chat");
   h.tabs.set(42, { id: 42, url: otherChatUrl, title: "Second conversation" });
   snapshots.set(42, { instanceId: "page-42", revision: "1", url: otherChatUrl, detail: "Working" });

@@ -149,7 +149,9 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
     userInputBrief: "",
     homeAssistantRequestId: null,
     homeAssistantBaselineUserElement: null,
-    rolloverEnabled: false,
+    // The dashboard reuses this choice on Resume. Null means no run has
+    // supplied a preference yet. Only a running Logic Mode can roll over.
+    rolloverEnabled: null,
     rolloverRequestId: null
   };
 
@@ -157,7 +159,8 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
   let diagnosticState = "";
   function diagnosticSnapshot(extra = {}) {
     const result = {contentVersion:diagnosticContentVersion, mode:state.mode, phase:state.logicPhase,
-      runId:state.runId, count:state.count, limit:state.limit, running:state.running, paused:state.paused};
+      runId:state.runId, count:state.count, limit:state.limit, running:state.running, paused:state.paused,
+      rolloverEnabled:state.rolloverEnabled};
     try {
       const composer = findComposer(), user = latestMessageSnapshot("user");
       const draft = composerText(composer), sourceProject = draft.match(/Source project ID:\s*(g-p-[a-f0-9]{32})/i)?.[1];
@@ -2272,7 +2275,6 @@ ${LOGIC_START_PROMPT}
     state.paused = false;
     state.pausedDetail = "";
     state.userInputBrief = "";
-    state.rolloverEnabled = false;
     state.rolloverRequestId = null;
     setDetail(detail, error);
     updateOverlay();
@@ -4623,7 +4625,6 @@ ${LOGIC_START_PROMPT}
       state.paused = false;
       state.pausedDetail = "";
       state.userInputBrief = "";
-      state.rolloverEnabled = false;
       state.rolloverRequestId = null;
       setDetail(`${detail === "Stopping Logic Mode…" ? "Logic Mode stopped." : detail.replace(/ Sending shutdown instruction…$/, "")} The shutdown instruction was sent.`, false, true);
       updateOverlay();
@@ -4638,7 +4639,6 @@ ${LOGIC_START_PROMPT}
       state.paused = false;
       state.pausedDetail = "";
       state.userInputBrief = "";
-      state.rolloverEnabled = false;
       state.rolloverRequestId = null;
       if (error instanceof ManualComposerActivity) { setDetail(error.message, false, true); return false; }
       setDetail(
@@ -5079,7 +5079,6 @@ ${LOGIC_START_PROMPT}
       state.paused = false;
       state.pausedDetail = "";
       state.userInputBrief = "";
-      state.rolloverEnabled = false;
       state.rolloverRequestId = null;
       setDetail(failureDetail, !manual, manual, fault);
       updateOverlay();
@@ -5169,7 +5168,6 @@ ${LOGIC_START_PROMPT}
     state.userInputBrief = "";
     state.homeAssistantRequestId = null;
     state.homeAssistantBaselineUserElement = null;
-    state.rolloverEnabled = false;
     state.rolloverRequestId = null;
     state.runId += 1;
     setDetail("Starting…");
@@ -5397,6 +5395,7 @@ ${LOGIC_START_PROMPT}
 
     cancelHomeAssistantRequest();
     cancelLogicRolloverRequest();
+    const rolloverOff = state.mode === "logic" && !state.rolloverEnabled;
     const stoppedAtLimit = (
       state.mode === "logic"
       && state.rolloverEnabled
@@ -5414,9 +5413,8 @@ ${LOGIC_START_PROMPT}
     state.error = false;
     const limitDetail = stoppedAtLimit
       ? " The automatic-message limit was already reached."
-      : "";
+      : rolloverOff ? " Project rollover is off. Enable it and choose Resume to continue in a new project chat." : "";
     state.rolloverRequestId = null;
-    state.rolloverEnabled = false;
     setDetail(`Stopped: this conversation has reached ChatGPT's maximum length.${limitDetail}`, !stoppedAtLimit, true);
     if (!stoppedAtLimit) void requestHomeAssistantError(state.detail);
     updateOverlay();
@@ -5443,7 +5441,6 @@ ${LOGIC_START_PROMPT}
     state.paused = false;
     state.pausedDetail = "";
     state.userInputBrief = "";
-    state.rolloverEnabled = false;
     state.rolloverRequestId = null;
     setDetail(`Stopped after ${state.count} of ${state.limit}.`);
     updateOverlay();

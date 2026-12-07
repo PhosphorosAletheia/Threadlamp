@@ -2,7 +2,7 @@
 
 This reference is for people writing or checking assistant instructions. For everyday use, [start Logic Mode and read its status](../USER_GUIDE.md#try-logic-mode). The assistant supplies these lines automatically.
 
-Threadlamp 1.24.13 beta 1 uses the adaptive-v1 protocol for new Logic Mode starts by default. In these chats, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. Automatic Logic Mode verifies the visible effort before sending. Owner-assisted sessions keep manual submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
+Threadlamp 1.24.14 beta 1 uses the adaptive-v1 protocol for new Logic Mode starts by default. In these chats, CONTINUE also accepts the exact suffix INSTANT, MEDIUM or HIGH. Each suffix requests one next response. A second consecutive unqualified elevated continuation expires the allocation. Automatic Logic Mode verifies the visible effort before sending. Owner-assisted sessions keep manual submission. [Adaptive Logic Mode guide](ADAPTIVE_REASONING.md)
 
 ## Activation and response format
 

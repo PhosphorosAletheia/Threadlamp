@@ -225,6 +225,7 @@
     $("server-host").disabled = busy || Boolean(connection) || inspectedKey !== selectedKey;
     $("open-chat").disabled = !agent.online;
     const state = formState();
+    if (agent.online && !state["run-form"]) $("rollover").checked = agent.rolloverEnabled ?? true;
     if (!state["queue-form"] && document.activeElement !== $("queued")) $("queued").value = "";
     $("queued-count").textContent = `${$("queued").value.length.toLocaleString()} / 8,000`;
   }

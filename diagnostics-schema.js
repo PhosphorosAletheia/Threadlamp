@@ -19,7 +19,7 @@
   const numbers = ["runId", "count", "limit", "queueCount", "draftLength", "userLength", "userRenderedLength",
     "expectedLength", "paragraphs", "breaks", "searchIdCount", "wrapperTurns", "inputLength", "durationMs",
     "httpStatus", "activeRequests", "requestOrdinal", "cooldownSeconds", "retryAttempt"];
-  const booleans = ["running", "paused", "hasComposer", "hasUser", "hasAssistant", "generating", "highThinking", "gpt6ProVerified",
+  const booleans = ["running", "paused", "rolloverEnabled", "hasComposer", "hasUser", "hasAssistant", "generating", "highThinking", "gpt6ProVerified",
     "hasLegacyId", "hasSearchWrapper", "singleSearchUUID", "sourceProjectMatches", "draftMatchesExpected",
     "draftLooksLikeHandoff", "draftHasQueuedInstructions", "draftSourceProjectMatches", "confirmationExpired",
     "sourceIsUnsaved", "submissionPresent", "submissionTextMatches", "submissionTurnChanged", "messageIdPresent",

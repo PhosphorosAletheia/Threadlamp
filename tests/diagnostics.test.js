@@ -13,6 +13,8 @@ test("handoff and reconnection trust failures are distinct from timeouts and mis
   assert.equal(schema.reason("Untrusted reconnection request."),"reconnect_sender");
   assert.equal(schema.reason("Logic Mode paused: found the latest assistant turn (733 characters) but no valid final flag."),"logic_flag_missing");
   assert.equal(schema.reason("Message delivery timed out. Please try again."),"delivery_timeout");
+  assert.equal(schema.snapshot({rolloverEnabled:false}).rolloverEnabled, false);
+  assert.equal(schema.snapshot({rolloverEnabled:"untrusted"}).rolloverEnabled, undefined);
   const report=schema.snapshot({event:"handoff_receipt_retry",reason:"handoff_sender",retryAttempt:1,privateText:"SECRET"});
   assert.equal(report.event,"handoff_receipt_retry");assert.equal(report.retryAttempt,1);
   assert.equal(JSON.stringify(report).includes("SECRET"),false);

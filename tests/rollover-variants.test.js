@@ -156,6 +156,42 @@ async function unknownError() {
     assert.ok(h.calls.some(r => r.type === "LOGIC_ROLLOVER_CANCEL"), change);
   }
 }
+async function resumeAfterError() {
+  for (const enabled of [true, false]) for (const alreadyFull of [true, false]) {
+    const h = fixture();
+    h.setAlerts([]);
+    h.setTurns(Object.assign(visibleElement("Continue"), {compareDocumentPosition: () => 4}), visibleElement("[[LOGIC:CONTINUE:HIGH]]"));
+    Object.assign(h.api.state, {logicPhase: "monitoring", rolloverEnabled: enabled});
+    h.api.failSendsForTest();
+    await h.api.runLogicMode(8);
+    assert.match(h.api.state.detail, /Send button is unavailable/);
+    const snapshot = h.api.dashboardSnapshot();
+    assert.equal(snapshot.rolloverEnabled, enabled, "dashboard must retain the last Logic Mode choice after a fault");
+    if (alreadyFull) h.setAlerts([h.alert]);
+    const result = await h.api.executeDashboardCommand({action:"resume_logic", commandId:"resume",
+      target:snapshot, payload:{message:"Continue", limit:1000, rolloverEnabled:snapshot.rolloverEnabled}});
+    if (!alreadyFull) {
+      assert.equal(result.ok, true, result.error);
+      assert.equal(h.runs.shift()[1], "manual");
+      Object.assign(h.api.state, {logicPhase:"monitoring", count:14});
+      h.setAlerts([h.alert]);
+      await h.api.waitForAssistantResponse(h.api.state.runId, null);
+    }
+    if (!enabled) {
+      assert.equal(h.api.state.running, false);
+      assert.match(h.api.state.detail, /rollover.*off/i);
+      assert.equal(h.clicks(), 0);
+      assert.equal(h.runs.length, 0);
+      continue;
+    }
+    assert.equal(result.ok, true, result.error);
+    for (let i = 0; i < 100 && !h.runs.length; i++) await new Promise(setImmediate);
+    assert.equal(h.clicks(), 1);
+    assert.equal(h.api.state.count, alreadyFull ? 0 : 14);
+    assert.equal(h.runs.length, 1);
+    assert.match(h.runs[0][2], /Funding screening update/);
+  }
+}
 async function transitions() {
   let h = fixture();
   await h.api.beginProjectRollover(8);
@@ -227,5 +263,5 @@ async function heartbeat() {
     { id: "test-extension", tab: h.tabs.get(17) });
   assert.equal(attached.ok, true); assert.equal(attached.schedule.phase, "active", "heartbeat follows the same stable project ID without its slug");
 }
-(async () => { detection(); actions(); await unknownError(); await transitions(); await binding(); await heartbeat(); console.log("conversation-limit variants, unknown-error restart, same-project fallback, race guards and heartbeat transfer passed"); })()
+(async () => { detection(); actions(); await unknownError(); await resumeAfterError(); await transitions(); await binding(); await heartbeat(); console.log("conversation-limit variants, unknown-error restart, same-project fallback, race guards and heartbeat transfer passed"); })()
   .catch(error => { console.error(error); process.exitCode = 1; });
