@@ -13,7 +13,7 @@ const sourceUrl = `https://chatgpt.com/g/${segment}/c/source`;
 const homeUrl = `https://chatgpt.com/g/${projectId}/project`;
 const notice = "You've reached the maximum length for this conversation, but you can keep talking by starting a new chat.";
 
-function fixture() {
+function fixture(trackSend = false) {
   let now = 0, tick = () => {};
   class Clock extends Date { static now() { return now; } }
   const h = contentHarness({ Date: Clock, setTimeout(fn, ms) { return setImmediate(() => { now += ms; tick(); fn(); }); } });
@@ -32,7 +32,7 @@ function fixture() {
   const link = visibleElement("Example Agent", attrs);
   link.closest = selector => selector === "nav, header, aside, [role='navigation']" ? nav : null;
   h.setSelector("a[href]", [link]);
-  const calls = [], runs = h.api.captureHeartbeatRunsForTest();
+  const calls = [], runs = trackSend ? h.api.trackLogicRunsForTest() : h.api.captureHeartbeatRunsForTest();
   let pending, duringPrepare = () => {}, afterNavigation = () => {}, clicks = 0;
   link.click = () => {
     clicks++; h.window.location = new URL(homeUrl); h.setAlerts([]);
@@ -106,8 +106,8 @@ function actions() {
     assert.equal(h.api.findProjectRolloverAction(), null, name);
   }
 }
-function unknownErrorFixture() {
-  const h = fixture();
+function unknownErrorFixture(trackSend = false) {
+  const h = fixture(trackSend);
   h.setSelector("a[href]", []);
   const button = visibleElement("Start new chat");
   h.alert.textContent = "Unknown errorStart new chat";
@@ -237,7 +237,7 @@ async function transitions() {
   }
 }
 async function rootRedirect() {
-  for (const scenario of ["carryover", "background", "manual", "wrongProject", "history", "missing", "loop", "stop", "query"]) {
+  for (const scenario of ["carryover", "background", "retained", "manual", "wrongProject", "history", "missing", "loop", "stop", "query"]) {
     const h = unknownErrorFixture();
     const draft = scenario === "manual" ? "My private draft" : "Private submitted user prompt";
     h.button.click = () => {
@@ -253,23 +253,121 @@ async function rootRedirect() {
       ticked = true;
       if (scenario === "background") h.advance(101000);
       if (scenario === "stop") h.api.state.running = false;
+      if (scenario === "retained") {
+        // An inactive route can remain mounted behind the root composer.
+        const hidden = visibleElement();
+        const style = h.window.getComputedStyle;
+        h.window.getComputedStyle = el => el === hidden ? { display: "none" } : style(el);
+        h.setSelector("[data-message-author-role='user'],[data-user-message-bubble='true']",
+          [Object.assign(visibleElement("Old user turn"), {parentElement:hidden})]);
+        assert.equal(h.api.messageElements("user").length, 0);
+        assert.equal(h.api.messageElements("user", true).length, 1);
+      }
       if (scenario === "history") h.setTurns(visibleElement("Another chat"), null);
       if (scenario === "wrongProject") h.attrs.href = homeUrl.replace("012345", "aaaaaa");
       if (scenario !== "missing") h.setSelector("a[href]", [h.link]);
     });
     if (scenario === "loop") h.afterNavigation(() => { h.window.location = new URL("https://chatgpt.com/"); });
     await h.api.beginProjectRollover(8);
-    const success = ["carryover", "background"].includes(scenario);
+    const success = ["carryover", "background", "retained"].includes(scenario);
     assert.equal(h.clicks(), success || scenario === "loop" ? 1 : 0, scenario);
     assert.equal(h.calls.filter(r => r.type === "LOGIC_ROLLOVER_CLAIM").length, success ? 1 : 0, scenario);
     assert.equal(h.runs.length, success ? 1 : 0, scenario);
     if (scenario === "missing") assert.match(h.api.state.detail, /project ID.*sidebar/);
     if (success) {
       assert.equal(h.window.location.href, homeUrl);
-      assert.equal(h.runs[0][2], h.api.buildRolloverPrompt("Funding screening update", sourceUrl));
+      const expected = h.api.buildRolloverPrompt("Funding screening update", sourceUrl);
+      assert.equal(h.runs[0][2], expected);
       assert.equal(h.composer.textContent, "");
     } else assert.equal(h.composer.textContent, draft, scenario);
   }
+}
+async function linklessRoot() {
+  for (const scenario of ["normal", "differentDraft", "changedDraft", "changedProject", "stop", "wrongTarget", "wrongLabel"]) {
+    const worker = await backgroundHarness();
+    const h = unknownErrorFixture(true);
+    const draft = "x".repeat(242);
+    h.setTurns(visibleElement(draft), visibleElement("Prior response"));
+    const navigations = [], sends = [];
+    const sender = (url, id = 17) => ({id:"extension-test-id", frameId:0, tab:{id,url}});
+    h.button.click = () => {
+      h.window.location = new URL("https://chatgpt.com/");
+      h.window.location.replace = url => {
+        assert.equal(h.composer.textContent, draft);
+        navigations.push(url);
+        h.window.location = new URL(url);
+      };
+      h.setAlerts([]); h.setTurns(null,null);
+      h.api.setTimeoutElementsForTest((role, inactive) => inactive && role === "user" ? Array(13).fill(visibleElement()) : []);
+      h.composer.innerText = scenario === "differentDraft" ? "y".repeat(242) : draft;
+      h.composer.getAttribute = key => key === "aria-label" ? "New chat in Example Agent" : null;
+      h.setSelector("button[aria-label^='Change project:']", [
+        visibleElement("", {"aria-label":scenario === "wrongLabel" ? "Change project: Other" : "Change project: Example Agent"})
+      ]);
+    };
+    h.setRequestHandler(async req => {
+      if (!req.type.startsWith("LOGIC_ROLLOVER_")) return {ok:true};
+      const root = h.window.location.href;
+      if (req.type === "LOGIC_ROLLOVER_HOME") {
+        assert.equal(root, "https://chatgpt.com/");
+        assert.equal((await worker.dispatch(req,sender(root,99))).ok, false);
+        assert.equal((await worker.dispatch(req,sender(root+"?other"))).ok, false);
+        const route = await worker.dispatch(req,sender(root));
+        assert.equal(route.projectHomeUrl, homeUrl);
+        assert.equal((await worker.dispatch(req,sender(root))).ok, false);
+        for (const url of [root, sourceUrl+"2", homeUrl.replace("012345","aaaaaa")]) {
+          assert.equal((await worker.api.claimLogicRollover(req,sender(url))).pending,null);
+        }
+        if (scenario === "changedDraft") h.composer.innerText = "New human input";
+        if (scenario === "stop") h.api.state.running = false;
+        if (scenario === "changedProject") h.setSelector("button[aria-label^='Change project:']", []);
+        if (scenario === "wrongTarget") return {ok:true,projectHomeUrl:homeUrl.replace("012345","aaaaaa")};
+        return route;
+      }
+      return worker.dispatch(req,sender(root));
+    });
+    require("./model-picker-fixture.js").installPicker(h, h.composer);
+    h.api.prepareThinkingSendForTest(h.composer);
+    const send = visibleElement("Send");
+    send.click = () => {
+      sends.push({url:h.window.location.href,text:h.composer.textContent});
+      h.composer.textContent = "";
+    };
+    h.setSelector("button[data-testid='send-button']", [send]);
+    h.api.observeStartupForTest(async () => ({element:visibleElement(sends[0].text),text:sends[0].text}));
+    await h.api.beginProjectRollover(8);
+    await Promise.all(h.runs);
+    assert.deepEqual(navigations, scenario === "normal" ? [homeUrl] : [], scenario + " " + h.api.state.detail);
+    assert.deepEqual(sends, scenario === "normal" ? [{url:homeUrl,text:h.api.buildRolloverPrompt("Funding screening update",sourceUrl)}] : [], scenario);
+    if (scenario === "changedDraft") assert.equal(h.composer.textContent, "New human input");
+  }
+}
+async function freshDocument() {
+  const worker = await backgroundHarness();
+  const sender = url => ({id:"extension-test-id", frameId:0, tab:{id:17,url}});
+  const prepare = () => worker.api.prepareLogicRollover({projectSegment:segment, previousTitle:"Original work",
+    message:"Continue", limit:8, count:2}, sender(sourceUrl));
+  const bind = receipt => worker.dispatch({type:"LOGIC_ROLLOVER_HOME",requestId:receipt.requestId},sender("https://chatgpt.com/"));
+  const cancelled = await prepare();
+  await worker.api.cancelLogicRollover(cancelled,sender(sourceUrl));
+  assert.equal((await bind(cancelled)).ok,false);
+  const receipt = await prepare();
+  assert.equal((await bind(receipt)).projectHomeUrl,homeUrl);
+  const fresh = () => {
+    const h = fixture();
+    h.api.state.running = false;
+    h.window.location = new URL(homeUrl);
+    h.setAlerts([]); h.setTurns(null,null);
+    h.setRequestHandler(req => req.type.startsWith("LOGIC_ROLLOVER_")
+      ? worker.dispatch(req,sender(homeUrl)) : Promise.resolve({ok:true}));
+    return h;
+  };
+  const first = fresh(), second = fresh();
+  await first.api.claimPendingLogicRollover();
+  assert.equal(first.runs.length,1);
+  assert.equal(first.runs[0][2],first.api.buildRolloverPrompt("Original work",sourceUrl));
+  await second.api.claimPendingLogicRollover();
+  assert.equal(second.runs.length,0,"a second load cannot replay the handoff");
 }
 async function binding() {
   const { api } = await backgroundHarness();
@@ -298,5 +396,5 @@ async function heartbeat() {
     { id: "test-extension", tab: h.tabs.get(17) });
   assert.equal(attached.ok, true); assert.equal(attached.schedule.phase, "active", "heartbeat follows the same stable project ID without its slug");
 }
-(async () => { detection(); actions(); await unknownError(); await resumeAfterError(); await transitions(); await rootRedirect(); await binding(); await heartbeat(); console.log("conversation-limit variants, unknown-error restart, same-project fallback, race guards and heartbeat transfer passed"); })()
+(async () => { detection(); actions(); await unknownError(); await resumeAfterError(); await transitions(); await rootRedirect(); await linklessRoot(); await freshDocument(); await binding(); await heartbeat(); console.log("conversation-limit variants, unknown-error restart, same-project fallback, race guards and heartbeat transfer passed"); })()
   .catch(error => { console.error(error); process.exitCode = 1; });

@@ -2529,32 +2529,45 @@ ${LOGIC_START_PROMPT}
         // A notice button can open "/" with the right project label but no
         // stable ID. Never claim or edit that composer. Look for navigation
         // that appeared after the transition, and follow it at most once.
+        // projectHomeReady checks active turns. Hidden history on this
+        // intermediate route must not block navigation to the project.
         if (!followedHome && window.location.href === rootUrl && projectHomeReady()
-          && !hasMaximumLengthNotice() && !rolloverDestinationHasMessages()) {
+          && !hasMaximumLengthNotice()) {
           const home = findRolloverProjectHome(projectSegment);
-          if (!home && !requestedLink) {
+          const selected = !home && selectedProjectNameFromPage();
+          if (!home && !selected && !requestedLink) {
             requestedLink = true;
             setDetail("This new chat has no project ID in its address. Open the sidebar so the original project link is visible. Leave the draft unsent.");
           }
-          if (home) {
+          if (home || selected) {
             const editor = findComposer();
             const draft = composerText(editor);
             if (classifyRolloverDraft(draft, state.message) === "preserve_manual"
               && !await matchesSubmittedRolloverDraft(draft, sourceUserFingerprint)) {
               throw new Error("Stopped: the new chat contains a different draft. It was preserved. Return to the original project chat to resume.");
             }
-            const current = findRolloverProjectHome(projectSegment);
+            // With no link, only the worker's stored source may supply the ID.
+            const route = home ? null : await chrome.runtime.sendMessage({type:"LOGIC_ROLLOVER_HOME", requestId});
+            const target = route?.ok && route.projectHomeUrl ? new URL(route.projectHomeUrl) : null;
+            if (!home && (!target || target.origin !== new URL(sourceUrl).origin
+              || !/^\/g\/g-p-[a-f0-9]{32}\/project$/i.test(target.pathname) || target.search || target.hash
+              || !sameRolloverProject(projectSegmentFromLocation(target.href), projectSegment))) {
+              throw new Error("Stopped: the original project ID could not be verified. The draft was preserved.");
+            }
+            const current = home && findRolloverProjectHome(projectSegment);
             if (!state.running || state.runId !== runId || state.paused || state.logicPhase !== "rolling_over"
               || state.rolloverRequestId !== requestId || window.location.href !== rootUrl
-              || current?.element !== home.element || current.url !== home.url
-              || !projectHomeReady() || hasMaximumLengthNotice() || rolloverDestinationHasMessages()
+              || (home ? current?.element !== home.element || current.url !== home.url
+                : selectedProjectNameFromPage() !== selected)
+              || !projectHomeReady() || hasMaximumLengthNotice()
               || findComposer() !== editor || composerText(editor) !== draft || Date.now() >= deadline) {
               throw new Error("Stopped: the project link or new chat changed before navigation. The draft was preserved.");
             }
             requireController();
             requireLegacyDispatch();
             followedHome = true;
-            current.element.click();
+            if (home) current.element.click();
+            else window.location.replace(target.href);
             continue;
           }
         }

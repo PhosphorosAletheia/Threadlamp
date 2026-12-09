@@ -836,6 +836,27 @@ async function prepareLogicRolloverLocked(request, sender) {
   return { ok: true, requestId };
 }
 
+// A root composer can display the right project name without exposing an ID.
+// Bind the unclaimed receipt to the source tab's project home before a document
+// navigation. Neither the page nor the caller supplies the destination.
+function bindRolloverHome(request, sender) {
+  return serializeRollover(async () => {
+    const pending = await prunePendingRollovers();
+    const entry = pending[String(request.requestId || "")];
+    const source = entry && new URL(entry.sourceUrl);
+    const id = source?.pathname.match(/^\/g\/(g-p-[a-f0-9]{32})(?:-[^/]+)?\/c\/[^/]+\/?$/i)?.[1];
+    if (!id || !sameRolloverProject(id, entry.projectSegment) || entry.sourceTabId !== sender.tab.id
+      || sender.tab.url !== source.origin + "/" || entry.homeRedirected || entry.completed
+      || Number.isInteger(entry.claimedBy)) {
+      throw new Error("The original project handoff is no longer available for navigation.");
+    }
+    entry.projectHomeUrl = new URL("/g/" + id + "/project", source.origin).href;
+    entry.homeRedirected = true;
+    await setPendingRollovers(pending);
+    return {ok:true, projectHomeUrl:entry.projectHomeUrl};
+  });
+}
+
 function claimLogicRollover(request, sender) {
   return serializeRollover(() => claimLogicRolloverLocked(request, sender));
 }
@@ -862,7 +883,7 @@ async function claimLogicRolloverLocked(request, sender) {
       // The fallback uses the current tab's project home, never another live chat.
       && (!request.projectHomeUrl || (request.sourceTabId === sender.tab.id
         && new URL(sender.tab.url).origin === new URL(request.sourceUrl).origin
-        && (rolloverProjectHome(sender.tab.url, request.projectSegment) || currentPath === "/")))
+        && rolloverProjectHome(sender.tab.url, request.projectSegment)))
       && sameRolloverProject(request.projectSegment, projectSegment)
     ))
     .sort(([, left], [, right]) => right.createdAt - left.createdAt);
@@ -1330,6 +1351,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       case "LOGIC_ROLLOVER_PREPARE":
         if (!await isTrustedChatSender(sender)) throw new Error("Untrusted rollover request.");
         return prepareLogicRollover(request, sender);
+
+      case "LOGIC_ROLLOVER_HOME":
+        if (!await isTrustedChatSender(sender)) throw new Error("Untrusted rollover request.");
+        return bindRolloverHome(request, sender);
 
       case "LOGIC_ROLLOVER_CLAIM":
         if (!await isTrustedChatSender(sender)) return {ok:false, error:"Untrusted rollover request.", code:"ROLLOVER_SENDER_UNTRUSTED"};

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.16 beta 1
+
+- When ChatGPT opens a project composer with no project link, Threadlamp can open the original project page once using the ID saved from the source chat. Hidden messages from the old page no longer block this navigation. The new page must verify the project and claim the handoff before writing or sending.
+
 ## 1.24.15 beta 1
 
 - When a length notice opens a new chat without a project ID, Logic Mode can follow a visible link to the original project once. It checks the restored draft before navigating and waits longer for background tabs. The continuation still requires a verified project destination.

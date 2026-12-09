@@ -104,6 +104,7 @@ function exposeContentFunctions(source) {
       rolloverDraftFingerprint,
       matchesSubmittedRolloverDraft,
       beginProjectRollover,
+      claimPendingLogicRollover,
       configureHeartbeat,
       heartbeatMatchesLocation,
       heartbeatIdentity,
