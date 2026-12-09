@@ -28,6 +28,8 @@ During a handoff, remaining entries move to the verified destination. Before the
 
 If the original chat stopped at its length limit, first check that no continuation was sent. With the limit notice still visible and no draft in the original chat, open the extension popup, check **Continue in a new chat in the same project at the conversation limit**, review the message limit and choose **Resume** once. This starts a new message count and attempts the verified project handoff.
 
+If the new chat shows the right project name but still contains the previous follow-up, leave it unsent. Keep the original project visible in the sidebar. Threadlamp can follow its verified link once from the new chat. If the handoff already stopped, check for delivery and use the original conversation’s **Resume** steps above.
+
 1. Check which project and conversation are open. A supported length notice can start a new chat in the same project. A project name alone cannot verify a destination. Threadlamp needs the project identifier and a fresh chat.
 2. Leave the new message box alone. The handoff can clear restored text and rebuild the continuation from the source chat and its queue. A changed prompt, expired handoff or unverifiable project can stop the send. Read the banner for the failed check.
 3. Check for the continuation in the new chat. A long prompt can be collapsed behind **Show more**. A late conversation address is acceptable if the delivered message and project match. A missing or mismatched message needs review.

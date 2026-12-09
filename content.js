@@ -951,8 +951,12 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
   function findProjectRolloverAction() {
     const button = findProjectRolloverButton();
     if (!hasMaximumLengthNotice()) return null;
+    return findRolloverProjectHome(projectSegmentFromLocation())
+      || (button ? { kind: "notice_button", element: button, url: "" } : null);
+  }
+
+  function findRolloverProjectHome(project) {
     const source = new URL(window.location.href);
-    const project = projectSegmentFromLocation();
     for (const link of document.querySelectorAll("a[href]")) {
       // Only observed project navigation is eligible; never a generic New chat
       // control or a link copied into an agent's conversation.
@@ -967,7 +971,7 @@ Logic Mode is now turned off. Stop adding ${LOGIC_CONTINUE_FLAG}, ${LOGIC_USER_I
         return { kind: "project_home", element: link, url: url.href };
       } catch { /* An invalid destination is not a fallback. */ }
     }
-    return button ? { kind: "notice_button", element: button, url: "" } : null;
+    return null;
   }
 
   function projectHomeReady() {
@@ -2514,10 +2518,49 @@ ${LOGIC_START_PROMPT}
       requireLegacyDispatch();
       verifiedAction.element.click();
 
-      const deadline = Date.now() + LOGIC_ROLLOVER_TRANSITION_TIMEOUT_MS;
+      // Background timers may wake a minute apart. Stay inside the worker's
+      // five-minute receipt lifetime even when navigation takes several polls.
+      const deadline = Date.now() + (document.visibilityState === "hidden"
+        ? 4 * LOGIC_ROLLOVER_TRANSITION_TIMEOUT_MS : LOGIC_ROLLOVER_TRANSITION_TIMEOUT_MS);
+      const rootUrl = new URL("/", sourceUrl).href;
+      let followedHome = false, requestedLink = false;
       let readinessIssue = "the destination did not become ready";
       while (state.running && state.runId === runId && Date.now() < deadline) {
-        readinessIssue = rolloverReadinessIssue(sourcePath, projectSegment, rolloverAction.kind === "project_home");
+        // A notice button can open "/" with the right project label but no
+        // stable ID. Never claim or edit that composer. Look for navigation
+        // that appeared after the transition, and follow it at most once.
+        if (!followedHome && window.location.href === rootUrl && projectHomeReady()
+          && !hasMaximumLengthNotice() && !rolloverDestinationHasMessages()) {
+          const home = findRolloverProjectHome(projectSegment);
+          if (!home && !requestedLink) {
+            requestedLink = true;
+            setDetail("This new chat has no project ID in its address. Open the sidebar so the original project link is visible. Leave the draft unsent.");
+          }
+          if (home) {
+            const editor = findComposer();
+            const draft = composerText(editor);
+            if (classifyRolloverDraft(draft, state.message) === "preserve_manual"
+              && !await matchesSubmittedRolloverDraft(draft, sourceUserFingerprint)) {
+              throw new Error("Stopped: the new chat contains a different draft. It was preserved. Return to the original project chat to resume.");
+            }
+            const current = findRolloverProjectHome(projectSegment);
+            if (!state.running || state.runId !== runId || state.paused || state.logicPhase !== "rolling_over"
+              || state.rolloverRequestId !== requestId || window.location.href !== rootUrl
+              || current?.element !== home.element || current.url !== home.url
+              || !projectHomeReady() || hasMaximumLengthNotice() || rolloverDestinationHasMessages()
+              || findComposer() !== editor || composerText(editor) !== draft || Date.now() >= deadline) {
+              throw new Error("Stopped: the project link or new chat changed before navigation. The draft was preserved.");
+            }
+            requireController();
+            requireLegacyDispatch();
+            followedHome = true;
+            current.element.click();
+            continue;
+          }
+        }
+        readinessIssue = window.location.href === rootUrl
+          ? "the new chat address has no project ID. Keep the original project visible in the sidebar and resume from the original conversation"
+          : rolloverReadinessIssue(sourcePath, projectSegment, followedHome || rolloverAction.kind === "project_home");
         if (!readinessIssue) {
           const claimed = await chrome.runtime.sendMessage({
             type: "LOGIC_ROLLOVER_CLAIM",

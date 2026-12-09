@@ -51,7 +51,7 @@ function fixture() {
     rolloverEnabled: true, message: "Continue", count: 2, limit: 8 });
   return { ...h, composer, alert, link, attrs, calls, runs, clicks: () => clicks,
     duringPrepare: fn => { duringPrepare = fn; }, afterNavigation: fn => { afterNavigation = fn; },
-    onTick: fn => { tick = fn; }, setTurns: (u, a) => { user = u; assistant = a; } };
+    advance: ms => { now += ms; }, onTick: fn => { tick = fn; }, setTurns: (u, a) => { user = u; assistant = a; } };
 }
 function detection() {
   const h = fixture();
@@ -236,6 +236,41 @@ async function transitions() {
     assert.equal(h.api.state.error, true, blocked);
   }
 }
+async function rootRedirect() {
+  for (const scenario of ["carryover", "background", "manual", "wrongProject", "history", "missing", "loop", "stop", "query"]) {
+    const h = unknownErrorFixture();
+    const draft = scenario === "manual" ? "My private draft" : "Private submitted user prompt";
+    h.button.click = () => {
+      h.window.location = new URL(scenario === "query" ? "https://chatgpt.com/?q=other" : "https://chatgpt.com/");
+      h.setAlerts([]);
+      h.setTurns(null, null);
+      h.composer.innerText = draft;
+      if (scenario === "background") h.document.visibilityState = "hidden";
+    };
+    let ticked = false;
+    h.onTick(() => {
+      if (ticked) return;
+      ticked = true;
+      if (scenario === "background") h.advance(101000);
+      if (scenario === "stop") h.api.state.running = false;
+      if (scenario === "history") h.setTurns(visibleElement("Another chat"), null);
+      if (scenario === "wrongProject") h.attrs.href = homeUrl.replace("012345", "aaaaaa");
+      if (scenario !== "missing") h.setSelector("a[href]", [h.link]);
+    });
+    if (scenario === "loop") h.afterNavigation(() => { h.window.location = new URL("https://chatgpt.com/"); });
+    await h.api.beginProjectRollover(8);
+    const success = ["carryover", "background"].includes(scenario);
+    assert.equal(h.clicks(), success || scenario === "loop" ? 1 : 0, scenario);
+    assert.equal(h.calls.filter(r => r.type === "LOGIC_ROLLOVER_CLAIM").length, success ? 1 : 0, scenario);
+    assert.equal(h.runs.length, success ? 1 : 0, scenario);
+    if (scenario === "missing") assert.match(h.api.state.detail, /project ID.*sidebar/);
+    if (success) {
+      assert.equal(h.window.location.href, homeUrl);
+      assert.equal(h.runs[0][2], h.api.buildRolloverPrompt("Funding screening update", sourceUrl));
+      assert.equal(h.composer.textContent, "");
+    } else assert.equal(h.composer.textContent, draft, scenario);
+  }
+}
 async function binding() {
   const { api } = await backgroundHarness();
   const sender = { id: "extension-test-id", tab: { id: 17, url: sourceUrl } };
@@ -263,5 +298,5 @@ async function heartbeat() {
     { id: "test-extension", tab: h.tabs.get(17) });
   assert.equal(attached.ok, true); assert.equal(attached.schedule.phase, "active", "heartbeat follows the same stable project ID without its slug");
 }
-(async () => { detection(); actions(); await unknownError(); await resumeAfterError(); await transitions(); await binding(); await heartbeat(); console.log("conversation-limit variants, unknown-error restart, same-project fallback, race guards and heartbeat transfer passed"); })()
+(async () => { detection(); actions(); await unknownError(); await resumeAfterError(); await transitions(); await rootRedirect(); await binding(); await heartbeat(); console.log("conversation-limit variants, unknown-error restart, same-project fallback, race guards and heartbeat transfer passed"); })()
   .catch(error => { console.error(error); process.exitCode = 1; });

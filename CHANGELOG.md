@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.15 beta 1
+
+- When a length notice opens a new chat without a project ID, Logic Mode can follow a visible link to the original project once. It checks the restored draft before navigating and waits longer for background tabs. The continuation still requires a verified project destination.
+
 ## 1.24.14 beta 1
 
 - Logic Mode keeps the project rollover choice after errors and stops. The dashboard uses the saved popup default until a run sets its own choice. The maximum-length notice explains when rollover is off, and local diagnostics record the setting.
